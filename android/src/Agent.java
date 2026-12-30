@@ -16,6 +16,11 @@ public class Agent extends Service {
     volatile int revision;
     volatile Link active;
     static volatile Agent instance;
+    static void refreshShortcuts(){
+        Agent service=instance;
+        Link link=service==null?null:service.active;
+        if(link!=null)link.refresh=true;
+    }
     static boolean connected(){
         Agent service=instance;
         Link link=service==null?null:service.active;

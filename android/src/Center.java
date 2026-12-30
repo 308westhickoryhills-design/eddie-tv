@@ -14,12 +14,26 @@ public final class Center extends Tools {
     private final KeyRoute route=new KeyRoute();
     private final Handler ui=new Handler(Looper.getMainLooper());
     private TextView note,status;
+    private long manualRepair=-1;
+    void watchRepair(long token){manualRepair=token;}
     private String request="", lastIssue="";
     private final Runnable refresh=new Runnable(){
         @Override public void run(){
             if(status!=null){
-                String state=Shortcut.connected?(Shortcut.filterSeen?"Service connected · D-pad received":"Service connected · try D-pad"):"Local mode · global shortcuts inactive";
-                status.setText(state+"     /     "+Shortcut.report);
+                String state=Shortcut.connected?
+                    (Shortcut.filterSeen?"Service connected · D-pad received":"Service connected · try D-pad")+"     /     "+Shortcut.report:
+                    ShortcutGuard.detail(Center.this);
+                if(!state.contentEquals(status.getText())){
+                    status.setTextColor(Shortcut.connected?MINT:0xffffcd82);
+                    status.setText(state);
+                }
+            }
+            // Only open the review dialog for a repair started on this visible page.
+            if(manualRepair>=0&&hasWindowFocus()&&!isFinishing()&&!isDestroyed()
+                    &&!ShortcutGuard.grant.waiting(SystemClock.elapsedRealtime())){
+                long token=manualRepair;
+                manualRepair=-1;
+                if(ShortcutGuard.needsReview(token))ShortcutGuard.show(Center.this);
             }
             ui.postDelayed(this,700);
         }
@@ -191,6 +205,7 @@ public final class Center extends Tools {
             if(Shortcut.connected)message("Eddie TV shortcut connected");
             else ShortcutGuard.show(this);
         }),48);
+        add(repair,button("App info",v->ShortcutGuard.appInfo(this)),48);
         text("Optional workarounds    /    Require Eddie TV shortcut in Accessibility",14,MUTED);
         LinearLayout options=row();
         add(options,button("Home shortcut · "+(Shortcut.enabled(this,Shortcut.HOME)?"On":"Off"),v->toggle(Shortcut.HOME)),48);
@@ -242,5 +257,5 @@ public final class Center extends Tools {
         }
         return Shortcut.handle(this,event,route)||super.dispatchKeyEvent(event);
     }
-    @Override protected void onPause(){ui.removeCallbacks(refresh);stopLearning();super.onPause();}
+    @Override protected void onPause(){manualRepair=-1;ui.removeCallbacks(refresh);stopLearning();super.onPause();}
 }

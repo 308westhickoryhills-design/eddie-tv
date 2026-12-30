@@ -35,7 +35,7 @@ async def run():
         state=json.loads(next(v for k,v in events if k==base+'state'))
         assert state['reconnects']==0 and state['session']>=0 and state['reboot']=='Locked'
         assert [x['payload_press'] for x in configs().values() if 'command_topic' in x]==['REFRESH']
-        assert all(x['device']['sw_version']=='0.11.1' for x in configs().values())
+        assert all(x['device']['sw_version']=='0.11.2' for x in configs().values())
         assert state["launcher"]=="Eddie TV" and state["shortcuts"]=="Connected"
         assert {"Default launcher","Remote shortcuts"}<={v["name"] for v in configs().values()}
         assert state['ram']==605 and 'inventory' not in state

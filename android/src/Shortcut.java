@@ -99,6 +99,7 @@ public final class Shortcut extends AccessibilityService {
         super.onServiceConnected();
         live=this;connected=true;filterSeen=false;
         ShortcutGuard.connected(this);
+        Agent.refreshShortcuts();
         startWindow();
         updateFilter();
     }
@@ -120,7 +121,7 @@ public final class Shortcut extends AccessibilityService {
     private void disconnected(){
         if(startup.stop())summary("Skipped · shortcut service disconnected");
         releaseWindow();
-        if(live==this){connected=false;filterSeen=false;live=null;}
+        if(live==this){connected=false;filterSeen=false;live=null;Agent.refreshShortcuts();}
     }
     private boolean usable(){
         PowerManager power=getSystemService(PowerManager.class);

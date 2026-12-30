@@ -10,14 +10,14 @@ Local launcher, dashboard remote and Bluetooth wake for the Xiaomi TV Box S (3rd
 2. Add `https://github.com/308westhickoryhills-design/eddie-tv` to **HACS → Custom repositories** as **Integration**. Download Eddie TV and restart Home Assistant. Back up an existing manual installation before switching.
 3. Install the [ESP32 package](esphome/README.md) for programmable wake. You can keep a working static wake button and skip programming.
 4. Follow the [pairing and dashboard guide](docs/Home-Assistant.md). The dashboard module loads with the integration. No separate ADB mDNS integration is required.
-5. Keep an existing Eddie TV **0.11.1** Android installation. [Android setup](docs/installation.md) covers shortcut recovery. This source tree does not include a signed APK.
+5. The existing Android **0.11.1** works. **0.11.2** adds live TV shortcut repair feedback. [Android setup](docs/installation.md) covers shortcut recovery. This source tree does not include a signed APK.
 
 HACS manages the integration and card. The ESP32 and Android app have separate installation steps. Test wake and the physical remote before deploying to another room. HDMI-CEC controls whether the connected display wakes.
 
 ## Scope
 
 - Each room uses a separate Android TV Remote, ESP32 wake button and direct pairing. Choose a dedicated ESP32 with Bluetooth for each box.
-- Only the first direct room handles Android 0.11.1 MQTT control requests. The Android app still uses fixed MQTT topics. Avoid multiple copies of this agent on the same broker until per-room topics are supported.
+- Only the first direct room handles Android 0.11.x MQTT control requests. The Android app still uses fixed MQTT topics. Avoid multiple copies of this agent on the same broker until per-room topics are supported.
 - Direct ADB is optional for normal navigation and required for automatic ESP32 assignment. It uses temporary TLS connections while the box is reachable. Keep wireless debugging on a trusted local network.
 - The wake component targets compatible Xiaomi firmware. No root access or device owner enrollment is required.
 

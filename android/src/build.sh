@@ -24,5 +24,5 @@ with zipfile.ZipFile(d+"/app.apk","a") as z, zipfile.ZipFile("lib/paho.jar") as 
    z.writestr(name,p.read(name))
 PYTHON
 "$T/zipalign" -f 4 "$D/app.apk" "$D/aligned.apk"
-"$T/apksigner" sign --ks "$KEYSTORE" --ks-pass env:KSPASS --out Eddie-TV-0.11.1.apk "$D/aligned.apk"
-"$T/apksigner" verify --verbose Eddie-TV-0.11.1.apk
+"$T/apksigner" sign --ks "$KEYSTORE" --ks-pass env:KSPASS --out Eddie-TV-0.11.2.apk "$D/aligned.apk"
+"$T/apksigner" verify --verbose Eddie-TV-0.11.2.apk

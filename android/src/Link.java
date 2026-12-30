@@ -38,7 +38,7 @@ final class Link implements Runnable {
     }
     void announce(MqttClient c)throws Exception{
         JSONObject device=new JSONObject().put("identifiers",new JSONArray().put("eddie_"+id))
-         .put("name","Eddie TV Xiaomi").put("manufacturer","Xiaomi").put("model","TV Box S (3rd Gen)").put("sw_version","0.11.1");
+         .put("name","Eddie TV Xiaomi").put("manufacturer","Xiaomi").put("model","TV Box S (3rd Gen)").put("sw_version","0.11.2");
         String[][] entities={
           {"launcher","Default launcher",""},{"shortcuts","Remote shortcuts",""},{"session","MQTT session","s"},{"reconnects","MQTT reconnects",""},
           {"pressure","Memory status",""},{"reboot","Reboot access",""},

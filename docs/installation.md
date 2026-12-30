@@ -1,11 +1,17 @@
-# Android 0.11.1 · TV shortcut recovery
+# Android 0.11.2 · TV shortcut recovery
 
-The HA 0.12.0 update works with the existing Android 0.11.1 app. Keep it installed as your launcher. For independent builds, see [development](development.md). Android requires the original signing key for an in-place update. Never uninstall an active launcher without first restoring and verifying a working alternative.
+HA 0.12.0 works with Android 0.11.1 and 0.11.2. Keep it installed as your launcher. For independent builds, see [development](development.md). Android requires the original signing key for an in-place update. Never uninstall an active launcher without first restoring and verifying a working alternative.
 
 1. Complete [Home Assistant setup](Home-Assistant.md) for direct control.
 2. Check MQTT setup on the Xiaomi and configure the broker locally.
 3. On the TV go to **Cog → Home & remote**. Check for **Service connected**. If disconnected, select **Check TV shortcut**. Once connected, select **Restore after updates → Allow after updates** to authorize one automatic repair request after each future version increase. This setting starts off. Disable it before intentionally switching off the shortcut in Android.
 4. Test with the physical TV button. Expect TiviMate. Press Home to return to Eddie TV.
+
+## Check a repair
+
+In 0.11.2 stay on **Home & remote** after selecting **Check TV shortcut → Repair once**. A countdown runs for up to 20 seconds. **HA responded** means the controller retrieved the one-time approval. **Service connected** confirms the TV shortcut service is running. The Android app asks MQTT to refresh on connection and disconnection.
+
+If the countdown expires, check **Last control** in the dashboard. If Android lists the service but it stays disconnected, open **Accessibility**, toggle only **Eddie TV shortcut** off and back on and check for **Service connected**. If Home Assistant cannot confirm Android approval, the active repair screen offers **App info** for Eddie TV Agent. Look for **More → Allow restricted settings** if available and review the request. Return to Accessibility and enable Eddie TV shortcut. The app cannot grant the permission itself. Keep native Home enabled throughout. Once connected, test the physical TV button and enable automatic restore if desired.
 
 ## What the TV tells you
 

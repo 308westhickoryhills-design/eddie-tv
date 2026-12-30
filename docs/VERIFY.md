@@ -1,3 +1,11 @@
+# Verification · Eddie TV 0.11.2
+
+APK SHA-256
+
+    7d27104bae9aff0d1f4d5202a317c45bf492b68c1d41726c3328f6229c3d590f
+
+Version code 14, same signing certificate as 0.11.1. Verified APK signature, build metadata and ZIP extraction. Java and local MQTT tests passed, including repair progress, expiration, one-use authorization and late send failures. Xiaomi hardware behavior still requires a live check.
+
 # Verification · Eddie TV 0.11.1
 
 APK SHA-256

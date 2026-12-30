@@ -65,7 +65,11 @@ final class ShortcutGuard {
             }).show();
     }
     static void attempt(Context c,boolean manual){
-        if(Shortcut.connected||grant.waiting(SystemClock.elapsedRealtime()))return;
+        if(Shortcut.connected)return;
+        if(grant.waiting(SystemClock.elapsedRealtime())){
+            if(manual)Toast.makeText(c,grant.progress(SystemClock.elapsedRealtime()),Toast.LENGTH_SHORT).show();
+            return;
+        }
         long v=version(c);
         SharedPreferences p=Shortcut.local(c);
         if(!manual&&!ShortcutGate.upgrade(opted(c),p.getLong(BUILD,0),v,false))return;
@@ -76,30 +80,60 @@ final class ShortcutGuard {
             return;
         }
         // Record before publishing so an unconfirmed request cannot be repeated on restart.
-        if(v>0&&opted(c)&&!p.edit().putLong(BUILD,v).commit())return;
+        if(v>0&&opted(c)&&!p.edit().putLong(BUILD,v).commit()){
+            issue="storage";return;
+        }
         if(!grant.begin(SystemClock.elapsedRealtime()))return;
         issue="";requested=true;
-        new Thread(()->{if(!link.requestShortcut())grant.cancel();},"EddieShortcut").start();
+        long token=grant.token();
+        if(manual&&c instanceof Center)((Center)c).watchRepair(token);
+        if(manual)Toast.makeText(c,"Checking TV shortcut with Home Assistant…",Toast.LENGTH_SHORT).show();
+        new Thread(()->{
+            if(!link.requestShortcut())sendFailed(token);
+        },"EddieShortcut").start();
+    }
+    static synchronized void sendFailed(long token){
+        if(grant.sendFailed(token,SystemClock.elapsedRealtime()))issue="send";
+    }
+    static String detail(Context c){
+        String pending=grant.progress(SystemClock.elapsedRealtime());
+        if(!pending.isEmpty())return pending;
+        if("policy".equals(issue))return "Android approval needed · Select Check TV shortcut for instructions";
+        if("storage".equals(issue))return "Could not save repair request · Check free storage";
+        if("send".equals(issue))return "MQTT send failed · Check MQTT setup and retry";
+        if("listed".equals(issue)||listed(c))return "Enabled but disconnected · In Accessibility, turn Eddie TV shortcut off and on";
+        if(!Agent.connected())return "MQTT offline · Open Accessibility or check MQTT setup";
+        if(requested)return "No connection after 20s · Check Last control in HA or open Accessibility";
+        return "Local mode · Select Check TV shortcut or Accessibility";
     }
     static String label(Context c){
         if(grant.waiting(SystemClock.elapsedRealtime()))return "Checking Eddie TV shortcut with Home Assistant…";
         if("policy".equals(issue))return "Android needs approval   ·   Review Eddie TV access";
         if("listed".equals(issue))return "Shortcut enabled but disconnected   ·   Open Accessibility";
         if(!Agent.connected())return "TV shortcut disconnected   ·   MQTT offline   ·   Open settings";
+        if("send".equals(issue))return "MQTT send failed · Check MQTT setup";
+        if("storage".equals(issue))return "Repair not sent · Check free storage";
         if(requested)return "TV shortcut still disconnected   ·   Open Accessibility";
         return listed(c)?"TV shortcut enabled but disconnected   ·   Check settings":
             "Eddie TV shortcut is off   ·   Restore TV button";
     }
+    static boolean needsReview(long token){
+        return !Shortcut.connected&&"policy".equals(issue)&&grant.token()==token;
+    }
+    static void appInfo(Activity a){
+        try{a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.fromParts("package",a.getPackageName(),null)));}
+        catch(RuntimeException noInfo){
+            Toast.makeText(a,"Open Android Settings → Apps → Eddie TV Agent",Toast.LENGTH_LONG).show();
+        }
+    }
     static void show(Activity a){
         if("policy".equals(issue)){
             new AlertDialog.Builder(a).setTitle("Android needs your approval")
-              .setMessage("Open App info. If Android offers Allow restricted settings, review it for Eddie TV Agent. Then open Accessibility and turn on Eddie TV shortcut.")
+              .setMessage("Home Assistant could not confirm Android approval. In App info for Eddie TV Agent, look for More → Allow restricted settings. Review access for this app only. Then enable Eddie TV shortcut in Accessibility. If the option is missing, check Last control in Home Assistant.")
               .setNegativeButton("Cancel",null)
-              .setPositiveButton("App info",(d,w)->{
-                try{a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.fromParts("package",a.getPackageName(),null)));}
-                catch(RuntimeException noInfo){Toast.makeText(a,"Open Android Settings → Apps → Eddie TV Agent",Toast.LENGTH_LONG).show();}
-              }).setNeutralButton("Accessibility",(d,w)->openSettings(a)).show();
+              .setPositiveButton("App info",(d,w)->appInfo(a))
+              .setNeutralButton("Accessibility",(d,w)->openSettings(a)).show();
             return;
         }
         new AlertDialog.Builder(a).setTitle("TV button needs attention")
