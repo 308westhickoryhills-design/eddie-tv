@@ -1,0 +1,8 @@
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+ android:description="@string/use_keys"
+ android:packageNames="com.mitv.tvhome.mitvplus"
+ android:accessibilityFeedbackType="feedbackGeneric"
+ android:canRetrieveWindowContent="false"
+ android:canRequestFilterKeyEvents="true"
+ android:accessibilityFlags="flagRequestFilterKeyEvents"
+ android:notificationTimeout="0"/>

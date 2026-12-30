@@ -1,0 +1,2 @@
+type: custom:eddie-tv-room
+entity: sensor.eddie_tv_media_room_connection

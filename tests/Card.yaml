@@ -1,0 +1,6 @@
+type: custom:eddie-tv-v6
+name: Media Room
+remote: remote.test_room_remote
+wake_button: button.test_node_wake_xiaomi_ble
+adb_entity: media_player.test_room_box
+auto_launch: true

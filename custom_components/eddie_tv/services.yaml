@@ -1,0 +1,33 @@
+check:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: eddie_tv
+          domain: sensor
+  response:
+    optional: true
+restart:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: eddie_tv
+          domain: sensor
+    confirm:
+      required: true
+      default: false
+      selector:
+        boolean:
+ensure_accessibility:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: eddie_tv
+          domain: sensor
+  response:
+    optional: true

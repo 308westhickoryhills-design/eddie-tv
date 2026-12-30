@@ -1,0 +1,113 @@
+# Include as an ESPHome package on a dedicated ESP32 (ESP-IDF).
+# Keep the node's encrypted API, Wi-Fi, OTA, and logger in its main YAML.
+external_components:
+  - source: github://dckiller51/esphome-xiaomi-ble-wake@v0.1.0
+    components: [xiaomi_ble_wake]
+
+esp32_ble:
+
+xiaomi_ble_wake:
+  id: eddie_ble
+  duration: 8s
+  connectable: false
+
+globals:
+  - id: eddie_in_transition
+    type: bool
+    initial_value: 'false'
+  - id: eddie_active_pair
+    type: std::string
+    initial_value: '""'
+
+esphome:
+  on_boot:
+    # Before the external component's BUS setup and the Bluetooth stack.
+    - priority: 1100
+      then:
+        - lambda: |-
+            std::array<uint64_t, 2> pair{};
+            auto pref = global_preferences->make_preference<decltype(pair)>(0x45545631u, true);
+            if (!pref.load(&pair) || pair[0] == pair[1]) return;
+            for (uint64_t mac : pair) {
+              if (mac == 0 || mac >= 0xFFFFFFFFFFFFULL || mac == 0x020000000000ULL) return;
+            }
+            id(eddie_ble).set_tv_mac(pair[0]);
+            id(eddie_ble).set_remote_mac(pair[1]);
+            id(eddie_active_pair) = id(eddie_ble).tv_mac_str() + "|" + id(eddie_ble).remote_mac_str();
+    - priority: -100
+      then:
+        - lambda: |-
+            const std::string &pair = id(eddie_active_pair);
+            if (pair.empty()) {
+              id(eddie_target).publish_state("Unassigned");
+              return;
+            }
+            if (id(eddie_ble).is_failed() || !id(eddie_ble).is_configured() ||
+                pair != id(eddie_ble).tv_mac_str() + "|" + id(eddie_ble).remote_mac_str()) {
+              id(eddie_target).publish_state("BLE setup failed");
+              id(eddie_active_pair).clear();
+              return;
+            }
+            uint32_t token = 2166136261u;
+            for (unsigned char c : pair) token = (token ^ c) * 16777619u;
+            char status[24];
+            snprintf(status, sizeof(status), "Ready %08X", (unsigned) token);
+            id(eddie_target).publish_state(status);
+
+text:
+  - platform: template
+    id: eddie_target
+    name: "Eddie wake target"
+    icon: mdi:bluetooth-connect
+    entity_category: config
+    mode: password
+    min_length: 0
+    max_length: 35
+    optimistic: false
+    set_action:
+      - lambda: |-
+          // One record and one flash commit for the entire TV / remote pair.
+          if (id(eddie_in_transition) || id(wake_once).is_running() || x.size() != 35 ||
+              x[17] != '|' || x == id(eddie_active_pair)) return;
+          std::array<uint64_t, 2> pair{};
+          for (size_t n = 0; n < 2; n++) {
+            for (size_t i = 0; i < 17; i++) {
+              const char c = x[18*n+i];
+              if (i%3 == 2) { if (c != ':') return; continue; }
+              if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'))) return;
+              pair[n] = (pair[n] << 4) | (c <= '9' ? c-'0' : c-'A'+10);
+            }
+            if (!pair[n] || pair[n] == 0xFFFFFFFFFFFFULL || pair[n] == 0x020000000000ULL) return;
+          }
+          if (pair[0] == pair[1]) return;
+          auto pref = global_preferences->make_preference<decltype(pair)>(0x45545631u, true);
+          if (!pref.save(&pair) || !global_preferences->sync()) {
+            id(eddie_target).publish_state("Storage error");
+            return;
+          }
+          id(eddie_in_transition) = true;
+          id(eddie_target).publish_state("Restarting");
+          id(eddie_restart).execute();
+
+script:
+  - id: eddie_restart
+    mode: single
+    then:
+      - delay: 1s
+      - lambda: App.safe_reboot();
+  - id: wake_once
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: return !id(eddie_in_transition) && !id(eddie_active_pair).empty();
+          then:
+            - lambda: id(eddie_ble).wake();
+            - delay: 10s
+
+button:
+  - platform: template
+    name: "Wake Xiaomi BLE"
+    icon: mdi:power
+    on_press:
+      - script.execute: wake_once

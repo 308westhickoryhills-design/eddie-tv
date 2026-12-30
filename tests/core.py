@@ -1,0 +1,495 @@
+"""Exercise a temporary HA instance on loopback with synthetic device states."""
+
+import asyncio, tempfile, shutil, sys, logging
+from pathlib import Path
+from homeassistant import core, bootstrap, loader
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from homeassistant.components import frontend
+from aiohttp import ClientSession
+
+logging.basicConfig(level=logging.WARNING)
+
+
+async def main():
+    with tempfile.TemporaryDirectory() as d:
+        shutil.copytree(
+            Path(__file__).resolve().parents[1] / "custom_components",
+            d + "/custom_components",
+        )
+        sys.path.insert(0, d)
+        h = core.HomeAssistant(d)
+        loader.async_setup(h)
+        h.config.skip_pip = True
+        # Exclude unrelated hardware, analytics and discovery in the loopback fixture.
+        bootstrap.DEFAULT_INTEGRATIONS = {
+            "frontend",
+            "network",
+            "sensor",
+            "button",
+            "remote",
+            "media_player",
+            "brands",
+            "logger",
+        }
+        import ifaddr
+
+        ifaddr.get_adapters = lambda: []
+        await bootstrap.async_from_config_dict(
+            {
+                "homeassistant": {
+                    "name": "Test",
+                    "latitude": 40,
+                    "longitude": -90,
+                    "time_zone": "America/Chicago",
+                    "elevation": 1,
+                    "unit_system": "us_customary",
+                },
+                "frontend": {},
+                "http": {"server_host": "127.0.0.1", "server_port": 18124},
+            },
+            h,
+        )
+        await h.async_start()
+        try:
+            assert "frontend" in h.config.components
+
+            async def flow():
+                return await h.config_entries.flow.async_init(
+                    "eddie_tv", context={"source": "user"}
+                )
+
+            def entity(domain, provider, name, value):
+                rec = er.async_get(h).async_get_or_create(
+                    domain, provider, name, suggested_object_id=name
+                )
+                h.states.async_set(rec.entity_id, value)
+                return rec.entity_id
+
+            remote = entity(
+                "remote",
+                "androidtv_remote",
+                "test_room_remote",
+                "unavailable",
+            )
+            wake = entity(
+                "button",
+                "esphome",
+                "test_node_wake_xiaomi_ble",
+                "unknown",
+            )
+            adb = entity("media_player", "androidtv", "test_room_box", "unavailable")
+            mqtt = entity("sensor", "mqtt", "eddie_tv_xiaomi_uptime", "unavailable")
+            f = await flow()
+            assert f["type"] == "form", f
+            import probatio
+            from homeassistant.helpers import config_validation as cv
+
+            ui = probatio.to_field_list(
+                f["data_schema"], custom_serializer=cv.custom_serializer
+            )
+            assert [x["name"] for x in ui if x.get("required")] == [
+                "room",
+                "remote",
+                "wake_button",
+                "auto_launch",
+            ]
+            fields = {
+                str(k): k.description.get("suggested_value")
+                for k in f["data_schema"].schema
+                if k.description
+            }
+            assert fields == dict(remote=remote, wake_button=wake, mqtt_uptime=mqtt), (
+                fields
+            )
+            values = dict(
+                room="Media Room",
+                auto_launch=True,
+                adb_entity=adb,
+                native_adb=False,
+                **fields,
+            )
+
+            async def submit(f, v):
+                return await h.config_entries.flow.async_configure(f["flow_id"], v)
+
+            bad = await submit(
+                f,
+                {
+                    **values,
+                    "adb_entity": entity("media_player", "cast", "wrong", "idle"),
+                },
+            )
+            assert bad["errors"]["adb_entity"] == "wrong_entity"
+            ok = await submit(bad, values)
+            assert ok["type"] == "create_entry", ok
+            e = ok["result"]
+            await h.async_block_till_done()
+            from custom_components.eddie_tv import URL, sensor
+
+            assert URL in h.data[frontend.DATA_EXTRA_MODULE_URL].urls, e.state
+            async with ClientSession() as session:
+                async with session.get("http://127.0.0.1:18124" + URL) as resp:
+                    assert (
+                        resp.status == 200 and "eddie-tv-room" in await resp.text()
+                    ), resp.status
+            rid = er.async_get(h).async_get_entity_id(
+                "sensor", "eddie_tv", e.entry_id + "_room"
+            )
+
+            def room():
+                return h.states.get(rid)
+
+            def attr(k):
+                return room().attributes[k]
+
+            print("Room loaded:", rid, flush=True)
+            assert rid == "sensor.eddie_tv_media_room_connection"
+            assert room().attributes["bindings"]["remote"] == remote
+            assert e.state.value == "loaded"
+            from homeassistant.helpers import translation
+
+            texts = await translation.async_get_translations(
+                h, "en", "config", {"eddie_tv"}
+            )
+            assert any(x == "Android TV Remote" for x in texts.values()), texts
+            assert (
+                room().state == "remote_offline" and attr("adb_provider") == "androidtv"
+            )
+            assert (await submit(await flow(), values))["errors"][
+                "remote"
+            ] == "duplicate"
+            other = dict(
+                room="Bedroom",
+                remote=entity("remote", "androidtv_remote", "bed", "off"),
+                wake_button=entity("button", "esphome", "bed_wake", "unknown"),
+                auto_launch=False,
+                native_adb=False,
+            )
+            second = (await submit(await flow(), other))["result"]
+            await h.async_block_till_done()
+
+            async def state(ent, v):
+                h.states.async_set(ent, v)
+                await asyncio.sleep(0.02)
+
+            async def press():
+                await state(wake, dt_util.utcnow().isoformat())
+
+            assert sensor.SETTLE == 2 and sensor.WINDOW == 90
+            sensor.SETTLE = 0.09
+            sensor.WINDOW = 0.42
+            await state(wake, "2020-01-01T01:02:00+00:00")
+            assert not attr("pending_presses")
+            await press()
+            assert room().state == "waking"
+            await press()
+            await state(remote, "on")
+            await state(remote, "off")
+            await asyncio.sleep(0.13)
+            assert attr("pending_presses") == 2 and not attr("recent_wakes")
+            await state(remote, "on")
+            await asyncio.sleep(0.13)
+            assert (
+                room().state == "connected" and attr("recent_wakes")[0]["requests"] == 2
+            )
+            await press()
+            assert not attr("pending_presses")
+            await state(remote, "off")
+            await press()
+            await asyncio.sleep(0.53)
+            assert attr("recent_wakes")[0]["result"] == "unconfirmed"
+            for _ in range(11):
+                await press()
+                await state(remote, "on")
+                await asyncio.sleep(0.14)
+                await state(remote, "off")
+            assert (
+                len(attr("recent_wakes")) == 10
+                and attr("recent_wakes")[0]["requests"] == 1
+            )
+            opts = await h.config_entries.options.async_init(e.entry_id)
+            alt = entity("media_player", "adb_mdns", "alt", "idle")
+            save = await h.config_entries.options.async_configure(
+                opts["flow_id"], {**fields, "adb_entity": alt, "auto_launch": False}
+            )
+            assert save["type"] == "create_entry", save
+            await h.async_block_till_done()
+            assert (
+                attr("adb_provider") == "adb_mdns"
+                and not attr("bindings")["auto_launch"]
+            )
+            assert len(attr("recent_wakes")) == 10
+            await press()
+            room2 = er.async_get(h).async_get_entity_id(
+                "sensor", "eddie_tv", second.entry_id + "_room"
+            )
+            assert (
+                h.states.get(room2).attributes["recent_wakes"] == []
+                and h.states.get(room2).state == "standby"
+            )
+            from custom_components.eddie_tv import controller, link
+            from unittest.mock import patch
+            from types import SimpleNamespace
+            from homeassistant.exceptions import HomeAssistantError
+
+            subscribed = {}
+
+            async def ready(hass):
+                return True
+
+            async def subscribe(hass, topic, cb, qos):
+                subscribed[topic] = cb
+                return lambda: subscribed.pop(topic, None)
+
+            actions = []
+
+            def execute(path, last, fallback, action, expires, verify=False):
+                actions.append(action)
+                if action == "bluetooth":
+                    return (
+                        41234,
+                        "10:00:00:00:00:11\n Bonded devices:\n   C0:00:00:00:00:01 [ LE ] Xiaomi RC\n   C0:00:00:00:00:02 [ LE ] Xiaomi RC\n",
+                    )
+                return 41234, "Restart requested" if action == "restart" else "Verified"
+
+            from homeassistant.helpers import device_registry as dr
+            from custom_components.eddie_tv import discovery
+
+            device = dr.async_get(h).async_get_or_create(
+                config_entry_id=e.entry_id, identifiers={("esphome", "fixture")}
+            )
+            registry = er.async_get(h)
+            registry.async_update_entity(wake, device_id=device.id)
+            target = registry.async_get_or_create(
+                "text",
+                "esphome",
+                "target",
+                suggested_object_id="test_eddie_wake_target",
+                device_id=device.id,
+                original_name="Eddie wake target",
+            ).entity_id
+            h.states.async_set(target, "Unassigned")
+            pair_service = discovery.SERVICE_TYPE_PAIRING
+            connect_service = discovery.SERVICE_TYPE_TLS_CONNECT
+
+            def service(addr, port, kind):
+                return SimpleNamespace(host=addr, port=port, type=kind)
+
+            box = "10.0.0.44"
+            with patch.object(
+                discovery,
+                "discover_services",
+                return_value=[
+                    service(box, 39879, pair_service),
+                    service(box, 41234, connect_service),
+                    service("10.0.0.9", 5555, connect_service),
+                    service("203.0.113.1", 34001, pair_service),
+                    service("10.0.0.8", 41011, connect_service),
+                    service("10.0.0.8", 41012, connect_service),
+                ],
+            ):
+                assert discovery.discover() == {box: (39879, 41234)}
+            for raw, reason in [
+                ("null", "adapter"),
+                (
+                    "10:00:00:00:00:11\nBonded devices:\nC0:00:00:00:00:02 [ LE ] Headphones",
+                    "no_remote",
+                ),
+            ]:
+                try:
+                    discovery.bluetooth(raw)
+                    raise AssertionError("Should have refused the target")
+                except link.Refused as exc:
+                    assert str(exc) == reason
+            written = []
+
+            async def save_target(call):
+                assert call.data["entity_id"] == target
+                written.append(call.data["value"])
+                h.states.async_set(target, discovery.ready_value(written[-1]))
+
+            h.services.async_register("text", "set_value", save_target)
+
+            def fake_pair(path, port, pin, host):
+                assert host == "10.0.0.44"
+                assert port == 39879 and pin == "012345"
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(
+                    '{"key":"fixture","serial":"sample","host":"10.0.0.44"}'
+                )
+
+            with (
+                patch.object(controller.mqtt, "async_wait_for_mqtt_client", ready),
+                patch.object(controller.mqtt, "async_subscribe", subscribe),
+                patch.object(link, "operate", execute),
+                patch.object(link, "enroll", fake_pair),
+                patch.object(
+                    discovery, "discover", return_value={"10.0.0.44": (39879, 41234)}
+                ),
+            ):
+
+                def configure(step, values):
+                    return h.config_entries.options.async_configure(
+                        step["flow_id"], values
+                    )
+
+                opts = await h.config_entries.options.async_init(e.entry_id)
+                step = await configure(
+                    opts,
+                    dict(
+                        remote=remote,
+                        wake_button=wake,
+                        auto_launch=True,
+                        native_adb=True,
+                    ),
+                )
+                assert step["step_id"] == "discover", step
+                step = await configure(
+                    step, {"box": "10.0.0.44", "configure_wake": True}
+                )
+                assert step["step_id"] == "pair", step
+                probatio.to_field_list(
+                    step["data_schema"], custom_serializer=cv.custom_serializer
+                )
+                bad = await configure(step, dict(connect_port=41234))
+                assert bad["errors"]["base"] == "need_pair", bad
+                bad = await configure(
+                    step, dict(connect_port=41234, pairing_port=41234, code="012345")
+                )
+                assert "pairing_port" in bad["errors"], bad
+                done = await configure(
+                    step, dict(connect_port=41234, pairing_port=39879, code="012345")
+                )
+                assert done["step_id"] == "confirm", done
+                assert not written
+                h.states.async_set(target, "unavailable")
+                done = await configure(done, {"remote": "1"})
+                assert done["errors"]["base"] == "assign_failed", done
+                assert not written
+                h.states.async_set(target, "Unassigned")
+                done = await configure(done, {"remote": "1"})
+                assert written == ["10:00:00:00:00:11|C0:00:00:00:00:02"], written
+                assert done["type"] == "create_entry", done
+                await h.async_block_till_done()
+                await asyncio.sleep(0.05)
+                assert (
+                    "012345" not in str(e.options) and "pairing_port" not in e.options
+                )
+                assert attr("adb_provider") == "eddie_tv" and "adb_entity" not in attr(
+                    "bindings"
+                )
+                assert len(subscribed) == 3, subscribed
+                assert actions == ["bluetooth"], actions
+                await state(remote, "on")
+                data = dict(entity_id=rid)
+                result = await h.services.async_call(
+                    "eddie_tv", "check", data, blocking=True, return_response=True
+                )
+                assert result["port"] == 41234 and attr("direct")["status"] == "online"
+                assert attr("direct")["mqtt"] == "Subscribed"
+                topic = "eddie_tv/media_room/apps_request"
+                for payload, retain in [
+                    ("other", False),
+                    ("CHECK_APP_APPROVAL", True),
+                    ("CHECK_APP_APPROVAL", False),
+                ]:
+                    subscribed[topic](
+                        SimpleNamespace(topic=topic, retain=retain, payload=payload)
+                    )
+                await asyncio.sleep(0.1)
+                assert actions == ["bluetooth", "check", "apps"], actions
+                topic = "eddie_tv/media_room/shortcut_request"
+                for payload, retain in [
+                    ("CHECK_APP_APPROVAL", False),
+                    ("CHECK_SHORTCUT_APPROVAL", True),
+                    ("CHECK_SHORTCUT_APPROVAL", False),
+                ]:
+                    subscribed[topic](
+                        SimpleNamespace(topic=topic, retain=retain, payload=payload)
+                    )
+                await asyncio.sleep(0.1)
+                assert actions.count("ensure_accessibility") == 1
+                await h.services.async_call(
+                    "eddie_tv",
+                    "ensure_accessibility",
+                    data,
+                    blocking=True,
+                    return_response=True,
+                )
+                assert actions.count("ensure_accessibility") == 2
+                for confirm in (False, True):
+                    try:
+                        await h.services.async_call(
+                            "eddie_tv",
+                            "restart",
+                            dict(data, confirm=confirm),
+                            blocking=True,
+                        )
+                        assert confirm
+                    except HomeAssistantError:
+                        assert not confirm
+                assert actions.count("restart") == 1
+                await state(remote, "off")
+                assert attr("direct")["status"] == "standby"
+                await state(remote, "on")
+                await asyncio.sleep(4.4)
+                assert (
+                    actions[-1] == "check" and attr("direct")["status"] == "online"
+                ), actions
+                await h.config_entries.async_remove(e.entry_id)
+                await h.async_block_till_done()
+                assert not subscribed
+                assert not await h.async_add_executor_job(
+                    controller.keyfile(h, e).exists
+                )
+                print(
+                    "Direct options, PIN handling, MQTT, services, standby, wake, removal passed"
+                )
+                direct = await submit(
+                    await flow(),
+                    dict(
+                        room="Office",
+                        remote=remote,
+                        wake_button=wake,
+                        auto_launch=True,
+                        native_adb=True,
+                    ),
+                )
+                assert direct["step_id"] == "discover", direct
+                direct = await submit(direct, dict(box="manual", configure_wake=False))
+                direct = await submit(direct, dict(host="203.0.113.10"))
+                assert direct["errors"]["host"] == "local_ip", direct
+                direct = await submit(
+                    direct,
+                    dict(
+                        host=box, connect_port=41234, pairing_port=39879, code="012345"
+                    ),
+                )
+                assert direct["step_id"] == "confirm", direct
+                direct = await submit(direct, {})
+                assert direct["type"] == "create_entry", direct
+                fresh = direct["result"]
+                await h.async_block_till_done()
+                assert fresh.options["adb_host"] == box and len(written) == 1
+                assert await h.async_add_executor_job(
+                    controller.keyfile(h, fresh).exists
+                )
+                await h.config_entries.async_remove(fresh.entry_id)
+                print(
+                    "Service filtering, manual fallback and direct first setup passed"
+                )
+            await h.async_block_till_done()
+            assert URL in h.data[frontend.DATA_EXTRA_MODULE_URL].urls
+            await h.config_entries.async_remove(second.entry_id)
+            await h.async_block_till_done()
+            await asyncio.sleep(0.5)
+            assert URL not in h.data[frontend.DATA_EXTRA_MODULE_URL].urls and not room()
+            print(
+                "Room setup, validation, module delivery, event tracking, restore, options and removal passed"
+            )
+        finally:
+            await h.async_stop(force=True)
+
+
+asyncio.run(main())

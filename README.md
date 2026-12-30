@@ -1,1 +1,28 @@
-# eddie-tv
+# Eddie TV
+
+Local launcher, dashboard remote and Bluetooth wake for the Xiaomi TV Box S (3rd Gen). Direct control currently recognizes **MiTV-AFMU0 / twilight** on Android user 0. Tested development target is Android 14.
+
+**Home Assistant 0.12.0** adds setup-time discovery and pairing. Use the same ESPHome package for each room. Choose the box during setup and Eddie will read its Bluetooth address and paired Xiaomi remote, then program the selected ESP32. The physical remote stays paired to the box.
+
+## Get started
+
+1. Pair the box with Home Assistant's **Android TV Remote** integration for navigation and typing.
+2. Add `https://github.com/308westhickoryhills-design/eddie-tv` to **HACS → Custom repositories** as **Integration**. Download Eddie TV and restart Home Assistant. Back up an existing manual installation before switching.
+3. Install the [ESP32 package](esphome/README.md) for programmable wake. You can keep a working static wake button and skip programming.
+4. Follow the [pairing and dashboard guide](docs/Home-Assistant.md). The dashboard module loads with the integration. No separate ADB mDNS integration is required.
+5. Keep an existing Eddie TV **0.11.1** Android installation. [Android setup](docs/installation.md) covers shortcut recovery. This source tree does not include a signed APK.
+
+HACS manages the integration and card. The ESP32 and Android app have separate installation steps. Test wake and the physical remote before deploying to another room. HDMI-CEC controls whether the connected display wakes.
+
+## Scope
+
+- Each room uses a separate Android TV Remote, ESP32 wake button and direct pairing. Choose a dedicated ESP32 with Bluetooth for each box.
+- Only the first direct room handles Android 0.11.1 MQTT control requests. The Android app still uses fixed MQTT topics. Avoid multiple copies of this agent on the same broker until per-room topics are supported.
+- Direct ADB is optional for normal navigation and required for automatic ESP32 assignment. It uses temporary TLS connections while the box is reachable. Keep wireless debugging on a trusted local network.
+- The wake component targets compatible Xiaomi firmware. No root access or device owner enrollment is required.
+
+## Development
+
+See [development and tests](docs/development.md), [Android source](android/src), [HA integration](custom_components/eddie_tv) and [ESPHome](esphome). Keep signing keys, pairing records, local configuration, logs and backups outside Git. Redact addresses in troubleshooting reports.
+
+Project code uses the [MIT license](LICENSE). Eclipse Paho Java 1.2.5 has [separate notices](android/Paho-about.html). The ESPHome package references [xiaomi_ble_wake](https://github.com/dckiller51/esphome-xiaomi-ble-wake).

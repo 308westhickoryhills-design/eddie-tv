@@ -1,0 +1,11 @@
+# Verification · Eddie TV 0.11.1
+
+APK SHA-256
+
+    49dc3a4ea6dbbdc5a7958dc6df312465cc8696f3c11a6feea99e7b206e9dbe2f
+
+Signing certificate SHA-256 matched to 0.10.0
+
+    11df9482fbbfcf9cebd80e8edfbd66b65d4d8fdef4d99a40cd08b5e49370a262
+
+Verified APK signature, manifest, active Home activity, shortcut service and compiled command strings. Ran Java logic tests and a local MQTT broker, including expiry, approval and duplicate checks. Ran Home Assistant Core 2026.12.3 with simulated devices, a loopback TLS ADB fixture, simulated Android settings and Chromium card tests. Actual Xiaomi installation, Android permission behavior, remote focus, and physical button delivery require a live test.
