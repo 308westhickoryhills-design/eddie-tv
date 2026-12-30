@@ -1,5 +1,8 @@
 """Wireless ADB is simulated here. No live device settings are changed."""
 
+import json
+from pathlib import Path
+import tempfile
 import shlex
 import time
 from transport import link
@@ -77,7 +80,7 @@ for name, value in [
     setattr(box, name, value)
     box.check()
     assert box.writes() == 0
-    if name == "policy":
+    if name == "policy" and "deny" in value:
         assert link.CLAIM_SHORTCUT + "_policy" in box.log
 box = Box()
 assert "expired" in box.check(-1) and not box.writes()
@@ -86,4 +89,79 @@ assert "Unverified" in box.check()
 assert "Repair once" in box.check() and box.writes() == 1
 print(
     "PASS existing services, one-use restore, missing approval, blocked and expired requests, concurrent changes, readback, invalid output"
+)
+
+# Only a dedicated administrator action can change the single package gate.
+
+
+class Review:
+    def __init__(self):
+        self.mode = "deny"
+        self.user = "0"
+        self.apk = next(iter(link.APK_VERSIONS))
+        self.writes = []
+        self.fail = False
+        self.keep = False
+
+    def shell(self, cmd, **kw):
+        if cmd == link.CHECK_POLICY:
+            return "ACCESS_RESTRICTED_SETTINGS: " + self.mode + "; rejectTime=+7m"
+        if cmd == link.APK_DIGEST:
+            return self.apk + "  -"
+        if cmd == "am get-current-user":
+            return self.user
+        for new, expected in link.POLICY_COMMANDS.items():
+            if cmd == expected:
+                self.writes.append(new)
+                if self.fail:
+                    raise TimeoutError
+                if not self.keep:
+                    self.mode = new
+                return ""
+        raise AssertionError(cmd)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "box"
+
+    def review(box, op="allow", seconds=14):
+        record = json.loads(path.read_text()) if path.exists() else {}
+        return link.shortcut_access(
+            box, "shortcut_" + op, time.monotonic() + seconds, path, record
+        )
+
+    for bad in (
+        "",
+        "No operations.",
+        "Uid mode: allow\nACCESS_RESTRICTED_SETTINGS: deny",
+        "ACCESS_RESTRICTED_SETTINGS: unknown",
+        "Denied",
+    ):
+        assert link.policy_mode(bad) == "unknown"
+    for key, value in [
+        ("apk", "ab" * 32),
+        ("user", "10"),
+        ("mode", "default"),
+        ("mode", "allow"),
+    ]:
+        b = Review()
+        setattr(b, key, value)
+        review(b)
+        assert not b.writes
+    for denied in ("deny", "ignore"):
+        b = Review()
+        b.mode = denied
+        assert denied in review(b, "inspect") and not b.writes
+        assert "expired" in review(b, seconds=-2) and not b.writes
+        assert "allowed" in review(b)
+        assert "Already" in review(b) and b.writes == ["allow"]
+        assert json.loads(path.read_text())["shortcut_previous"] == denied
+        assert "Restored" in review(b, "restore") and b.writes == ["allow", denied]
+        assert "No saved" in review(b, "restore") and len(b.writes) == 2
+    for key in ("fail", "keep"):
+        b = Review()
+        setattr(b, key, True)
+        assert "unconfirmed" in review(b) and len(b.writes) == 1
+print(
+    "PASS inspect, user, APK, deny/ignore, confirmation readback, restore, expiry and no replay"
 )

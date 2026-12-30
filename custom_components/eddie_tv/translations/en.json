@@ -157,6 +157,22 @@
           "name": "Room connection"
         }
       }
+    },
+    "shortcut_access": {
+      "name": "Review shortcut access",
+      "description": "Inspect the Android restricted settings gate for Eddie TV Agent. Allow changes this package's gate for user 0 until reset. Enable the accessibility service separately on the TV. Restore returns the saved restriction.",
+      "fields": {
+        "entity_id": {
+          "name": "Room connection"
+        },
+        "mode": {
+          "name": "Action"
+        },
+        "confirm": {
+          "name": "Confirm change for Eddie TV Agent",
+          "description": "Only required for Allow or Restore. Review this app before allowing access to restricted settings."
+        }
+      }
     }
   }
 }

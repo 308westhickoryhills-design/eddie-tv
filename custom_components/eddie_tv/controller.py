@@ -49,14 +49,32 @@ def install(hass):
             call.data["confirm"] is not True or not unit.awake()
         ):
             raise HomeAssistantError("Restart requires an awake room and confirmation")
-        result = await unit.execute(call.service)
+        action = call.service
+        if action == "shortcut_access":
+            mode = call.data["mode"]
+            if mode != "inspect" and (
+                not call.context.user_id
+                or call.context.parent_id is not None
+                or call.data.get("confirm") is not True
+                or not unit.awake()
+            ):
+                raise HomeAssistantError(
+                    "Wake the Xiaomi and confirm this change directly as an administrator"
+                )
+            action = "shortcut_" + mode
+        result = await unit.execute(action)
         if call.service != "restart" and call.return_response:
             return {"result": result, "port": unit.info["port"]}
 
-    for name in ("check", "restart", "ensure_accessibility"):
+    for name in ("check", "restart", "ensure_accessibility", "shortcut_access"):
         fields = {vol.Required("entity_id"): cv.entity_id}
         if name == "restart":
             fields[vol.Required("confirm")] = bool
+        if name == "shortcut_access":
+            fields[vol.Optional("mode", default="inspect")] = vol.In(
+                ["inspect", "allow", "restore"]
+            )
+            fields[vol.Optional("confirm", default=False)] = bool
         async_register_admin_service(
             hass,
             DOMAIN,

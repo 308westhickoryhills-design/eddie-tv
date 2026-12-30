@@ -2,6 +2,8 @@
 
 Local launcher, dashboard remote and Bluetooth wake for the Xiaomi TV Box S (3rd Gen). Direct control currently recognizes **MiTV-AFMU0 / twilight** on Android user 0. Tested development target is Android 14.
 
+**Home Assistant 0.12.1** includes [manual shortcut access review](docs/installation.md#review-restricted-settings) for Xiaomi boxes missing the approval menu. This is optional and defaults to inspection. No Android or ESPHome upgrade is required for a box running the signed Android 0.11.1 or 0.11.2 build.
+
 **Home Assistant 0.12.0** adds setup-time discovery and pairing. Use the same ESPHome package for each room. Choose the box during setup and Eddie will read its Bluetooth address and paired Xiaomi remote, then program the selected ESP32. The physical remote stays paired to the box.
 
 ## Get started

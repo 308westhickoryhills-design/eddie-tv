@@ -418,6 +418,46 @@ async def main():
                     return_response=True,
                 )
                 assert actions.count("ensure_accessibility") == 2
+                from homeassistant.helpers import service
+
+                desc = await h.async_add_executor_job(
+                    service._load_services_file,
+                    await loader.async_get_integration(h, "eddie_tv"),
+                )
+                assert "shortcut_access" in desc
+
+                async def review(ctx=None, **choices):
+                    return await h.services.async_call(
+                        "eddie_tv",
+                        "shortcut_access",
+                        dict(data, **choices),
+                        blocking=True,
+                        return_response=True,
+                        context=ctx,
+                    )
+
+                await review()
+                assert actions[-1] == "shortcut_inspect"
+                admin = await h.auth.async_create_user(
+                    "test owner", group_ids=["system-admin"]
+                )
+                ctx = core.Context(user_id=admin.id)
+                for actor, confirmed in [
+                    (None, True),
+                    (ctx, False),
+                    (core.Context(user_id=admin.id, parent_id="another"), True),
+                ]:
+                    try:
+                        await review(actor, mode="allow", confirm=confirmed)
+                    except HomeAssistantError:
+                        pass
+                    else:
+                        raise AssertionError("Missing direct confirmation accepted")
+                assert actions[-1] == "shortcut_inspect"
+                await review(ctx, mode="allow", confirm=True)
+                await review(ctx, mode="restore", confirm=True)
+                assert actions[-2:] == ["shortcut_allow", "shortcut_restore"]
+                print("Manual shortcut review and explicit admin confirmation passed")
                 for confirm in (False, True):
                     try:
                         await h.services.async_call(

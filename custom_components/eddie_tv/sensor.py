@@ -35,7 +35,7 @@ class Room(RestoreSensor):
             name="Eddie TV " + self.room,
             manufacturer="Eddie TV",
             model="Room controller",
-            sw_version="0.12.0",
+            sw_version="0.12.1",
         )
         self.history = []
         self.start = None

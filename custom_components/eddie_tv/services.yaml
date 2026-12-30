@@ -31,3 +31,28 @@ ensure_accessibility:
           domain: sensor
   response:
     optional: true
+shortcut_access:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: eddie_tv
+          domain: sensor
+    mode:
+      default: inspect
+      selector:
+        select:
+          options:
+            - value: inspect
+              label: Inspect
+            - value: allow
+              label: Allow
+            - value: restore
+              label: Restore prior restriction
+    confirm:
+      default: false
+      selector:
+        boolean:
+  response:
+    optional: true

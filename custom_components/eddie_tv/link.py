@@ -155,6 +155,79 @@ SET_LIST = "settings --user 0 put secure enabled_accessibility_services "
 COMPONENT = re.compile(r"[a-zA-Z_][a-zA-Z0-9_.]*/[.]?[a-zA-Z_][a-zA-Z0-9_.$]*")
 
 
+# A separate, explicit HA admin action. MQTT and Repair once cannot invoke this.
+APK_VERSIONS = {
+    "49dc3a4ea6dbbdc5a7958dc6df312465cc8696f3c11a6feea99e7b206e9dbe2f": "0.11.1",
+    "7d27104bae9aff0d1f4d5202a317c45bf492b68c1d41726c3328f6229c3d590f": "0.11.2",
+}
+APK_DIGEST = (
+    "p=$(pm path --user 0 home.eddie.tv.pilot) && "
+    'case "$p" in package:/data/app/*/base.apk) sha256sum < "${p#package:}" ;; esac'
+)
+POLICY_COMMANDS = {
+    mode: "cmd appops set --user 0 home.eddie.tv.pilot ACCESS_RESTRICTED_SETTINGS "
+    + mode
+    for mode in ("deny", "ignore", "allow")
+}
+
+
+def policy_mode(output):
+    # Never treat an absent, UID-level or ambiguous result as an explicit denial.
+    hit = re.fullmatch(
+        r"ACCESS_RESTRICTED_SETTINGS:\s*(allow|deny|ignore)(?:;[^\r\n]*)?",
+        output.strip(),
+    )
+    return hit[1] if hit else "unknown"
+
+
+def shortcut_access(client, action, expires, path, record):
+    """Review the package-specific gate. Never grant accessibility here."""
+    mode = policy_mode(run(client, CHECK_POLICY))
+    digest = run(client, APK_DIGEST).split()
+    version = APK_VERSIONS.get(digest[0] if digest else "")
+    if not version:
+        return f"Access: {mode} · Could not verify the installed Eddie APK. No change."
+    if mode == "unknown":
+        return f"Eddie {version} · Android did not report an explicit mode. No change."
+    previous = record.get("shortcut_previous")
+    if action == "shortcut_inspect":
+        return f"Eddie {version} · Restricted settings: {mode} · Saved prior mode: {previous or 'none'}"
+    if action == "shortcut_allow":
+        if mode == "allow":
+            return "Already allowed · Enable Eddie TV shortcut in Accessibility"
+        desired = "allow"
+    elif action == "shortcut_restore":
+        if previous not in ("deny", "ignore") or mode != "allow":
+            return "No saved change to restore"
+        desired = previous
+    else:
+        raise Refused("Invalid review action")
+    if (
+        run(client, "am get-current-user") != "0"
+        or run(client, APK_DIGEST).split() != digest
+        or policy_mode(run(client, CHECK_POLICY)) != mode
+        or time.monotonic() >= expires
+    ):
+        return "Review expired or device changed · No change"
+    if desired == "allow":
+        record["shortcut_previous"] = mode
+        store(path, record)
+    if time.monotonic() >= expires:
+        return "Review expired · No change"
+    try:
+        reply = run(client, POLICY_COMMANDS[desired])
+        after = policy_mode(run(client, CHECK_POLICY))
+    except Exception:  # noqa: BLE001 - never retry a write with uncertain outcome
+        return "Update unconfirmed · Run Inspect before retrying"
+    if after != desired or reply:
+        return f"Android reports {after} · Change unconfirmed. Run Inspect."
+    if desired == "allow":
+        return f"Eddie {version} allowed · Enable Eddie TV shortcut in Accessibility"
+    record.pop("shortcut_previous", None)
+    store(path, record)
+    return f"Restored {desired} · Review the shortcut separately in Accessibility"
+
+
 def services(raw):
     if not raw.startswith("services="):
         return None
@@ -176,10 +249,12 @@ def ensure_accessibility(client, expires):
     if SHORT in before or SHORTCUT in before:
         run(client, CLAIM_SHORTCUT + "_listed")
         return "Listed · check Remote shortcuts for connection"
-    policy = run(client, CHECK_POLICY)
-    if not re.search(r"(?m)^ACCESS_RESTRICTED_SETTINGS:\s*allow(?:;|\s*$)", policy):
+    policy = policy_mode(run(client, CHECK_POLICY))
+    if policy != "allow":
+        if policy == "unknown":
+            return "Could not verify Android approval · Run shortcut access Inspect"
         run(client, CLAIM_SHORTCUT + "_policy")
-        return "Android approval needed · open Accessibility"
+        return f"Restricted settings: {policy} · Review Eddie TV shortcut access"
     if time.monotonic() >= expires:
         return "Shortcut request expired"
     if run(client, CLAIM_SHORTCUT) != "Row: 0 verdict=ETV_SHORTCUT_ONCE":
@@ -265,6 +340,8 @@ def operate(path, last, fallback, action, expires, verify=False):
             if record.get("port") != port or not record.get("serial"):
                 record.update(serial=identity[3], port=port)
                 store(path, record)
+            if action in ("shortcut_inspect", "shortcut_allow", "shortcut_restore"):
+                return port, shortcut_access(client, action, expires, path, record)
             if action == "bluetooth":
                 details = run(
                     client,
