@@ -10,7 +10,7 @@ Local launcher, dashboard remote and Bluetooth wake for the Xiaomi TV Box S (3rd
 
 1. Pair the box with Home Assistant's **Android TV Remote** integration for navigation and typing.
 2. Add `https://github.com/308westhickoryhills-design/eddie-tv` to **HACS → Custom repositories** as **Integration**. Download Eddie TV and restart Home Assistant. Back up an existing manual installation before switching.
-3. Install the [ESP32 package](esphome/README.md) for programmable wake. You can keep a working static wake button and skip programming.
+3. Install the [programmable ESP32 package](esphome/README.md) for programmable wake. You can keep a working static wake button and skip programming.
 4. Follow the [pairing and dashboard guide](docs/Home-Assistant.md). The dashboard module loads with the integration. No separate ADB mDNS integration is required.
 5. The existing Android **0.11.1** works. **0.11.2** adds live TV shortcut repair feedback. [Android setup](docs/installation.md) covers shortcut recovery. This source tree does not include a signed APK.
 

@@ -1,0 +1,29 @@
+# New dedicated WROOM-32 node. For upgrades keep the existing node YAML.
+esphome:
+  name: eddie-tv-wake
+  friendly_name: Eddie TV Wake
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+  logs:
+    xiaomi_ble_wake: WARN
+
+api:
+  encryption:
+    key: !secret eddie_wake_api_key
+
+ota:
+  - platform: esphome
+    password: !secret eddie_wake_ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+packages:
+  eddie_tv: github://308westhickoryhills-design/eddie-tv/esphome/eddie-tv-wake.yaml@main

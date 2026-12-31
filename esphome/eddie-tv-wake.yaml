@@ -5,6 +5,7 @@ external_components:
     components: [xiaomi_ble_wake]
 
 esp32_ble:
+  id: eddie_radio
 
 xiaomi_ble_wake:
   id: eddie_ble
@@ -12,6 +13,9 @@ xiaomi_ble_wake:
   connectable: false
 
 globals:
+  - id: eddie_wake_count
+    type: uint32_t
+    initial_value: '0'
   - id: eddie_in_transition
     type: bool
     initial_value: 'false'
@@ -36,15 +40,27 @@ esphome:
             id(eddie_active_pair) = id(eddie_ble).tv_mac_str() + "|" + id(eddie_ble).remote_mac_str();
     - priority: -100
       then:
+        - wait_until:
+            condition:
+              lambda: return id(eddie_radio).is_active() || id(eddie_radio).is_failed();
+            timeout: 12s
         - lambda: |-
             const std::string &pair = id(eddie_active_pair);
+            if (!id(eddie_radio).is_active() || id(eddie_radio).is_failed()) {
+              id(eddie_target).publish_state("BLE setup failed");
+              id(eddie_status).publish_state("Bluetooth unavailable");
+              id(eddie_active_pair).clear();
+              return;
+            }
             if (pair.empty()) {
+              id(eddie_status).publish_state("Unassigned");
               id(eddie_target).publish_state("Unassigned");
               return;
             }
             if (id(eddie_ble).is_failed() || !id(eddie_ble).is_configured() ||
                 pair != id(eddie_ble).tv_mac_str() + "|" + id(eddie_ble).remote_mac_str()) {
               id(eddie_target).publish_state("BLE setup failed");
+              id(eddie_status).publish_state("Target mismatch or BLE setup failed");
               id(eddie_active_pair).clear();
               return;
             }
@@ -53,6 +69,15 @@ esphome:
             char status[24];
             snprintf(status, sizeof(status), "Ready %08X", (unsigned) token);
             id(eddie_target).publish_state(status);
+            id(eddie_status).publish_state("Ready");
+
+text_sensor:
+  - platform: template
+    id: eddie_status
+    name: "Eddie wake status"
+    icon: mdi:bluetooth
+    entity_category: diagnostic
+    update_interval: never
 
 text:
   - platform: template
@@ -83,10 +108,12 @@ text:
           auto pref = global_preferences->make_preference<decltype(pair)>(0x45545631u, true);
           if (!pref.save(&pair) || !global_preferences->sync()) {
             id(eddie_target).publish_state("Storage error");
+            id(eddie_status).publish_state("Storage error");
             return;
           }
           id(eddie_in_transition) = true;
           id(eddie_target).publish_state("Restarting");
+          id(eddie_status).publish_state("Saving target and restarting");
           id(eddie_restart).execute();
 
 script:
@@ -100,10 +127,17 @@ script:
     then:
       - if:
           condition:
-            lambda: return !id(eddie_in_transition) && !id(eddie_active_pair).empty();
+            lambda: return !id(eddie_in_transition) && !id(eddie_active_pair).empty() && id(eddie_radio).is_active() && !id(eddie_ble).is_failed();
           then:
-            - lambda: id(eddie_ble).wake();
+            - lambda: |-
+                ++id(eddie_wake_count);
+                id(eddie_status).publish_state("Wake requested");
+                id(eddie_ble).wake();
             - delay: 10s
+            - lambda: |-
+                char status[64];
+                snprintf(status, sizeof(status), "Ready · %u requests since boot", (unsigned) id(eddie_wake_count));
+                id(eddie_status).publish_state(status);
 
 button:
   - platform: template
