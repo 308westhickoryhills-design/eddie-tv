@@ -8,6 +8,21 @@ check:
           domain: sensor
   response:
     optional: true
+install_agent:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: eddie_tv
+          domain: sensor
+    confirm:
+      required: true
+      default: false
+      selector:
+        boolean:
+  response:
+    optional: true
 restart:
   fields:
     entity_id:

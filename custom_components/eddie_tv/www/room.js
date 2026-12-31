@@ -1,4 +1,4 @@
-// Eddie TV • Home Assistant card 0.12.2 • MIT
+// Eddie TV • Home Assistant card 0.13.0 • MIT
 // Direct control uses agent 0.10.0. Does not replace the legacy custom element.
 (() => {
 'use strict';
@@ -17,7 +17,7 @@ const labels={'com.netflix.ninja':'Netflix','com.amazon.amazonvideo.livingroom':
  'com.spotify.tv.android':'Spotify','com.plexapp.android':'Plex','home.eddie.tv.pilot':'Eddie TV',
  'com.google.android.apps.tv.launcherx':'Google TV','com.android.tv.settings':'Android Settings'};
 const metrics=['Remote shortcuts','Uptime','Available RAM','Free storage','Display mode','TV app count','Firmware',
- 'MQTT session','MQTT reconnects','Memory status','Agent owner status','Reboot access','Refresh diagnostics'];
+ 'Agent version','Wireless debugging','Last MQTT error','MQTT session','MQTT reconnects','Memory status','Agent owner status','Reboot access','Refresh diagnostics'];
 const slug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
 const available=s=>s && !['unknown','unavailable'].includes(s.state);
 // HA buttons may legitimately be 'unknown' until first pressed.
@@ -129,7 +129,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
 <div class="row" id="media"></div><div class="row" id="volume"></div>
 <form><input aria-label="Text for TV" placeholder="Type in a TV search field" autocomplete="off"><button id="send" type="submit">Send</button></form>
 <div id="apps"></div>
-<details><summary>Connection &amp; diagnostics <small>v0.12.2</small></summary>
+<details><summary>Connection &amp; diagnostics <small>v0.13.0</small></summary>
 <div id="journal"></div><dl></dl><div id="tools"></div>
 <div id="confirm" hidden>Restart this TV box now? Playback will stop.<div><button id="cancel">Cancel</button><button id="yes">Restart now</button></div></div>
 <pre id="history" hidden></pre><pre id="result" hidden></pre></details>
@@ -174,6 +174,7 @@ class EddieRemote extends HTMLElement {
   this.$('#tools').append(this.make('Refresh MQTT','',()=>this.press(this.mqttRefresh),'refresh'),
     this.make('ADB check','',()=>this.diagnostics(),'check'),
     this.make('Reboot box','',()=>this.confirm(true),'restart'));
+  if(cfg.adb_provider==='eddie_tv')this.$('#tools').append(this.make('Install Agent 0.13.0','',()=>this.installAgent(),'agent'));
   this.$('#cancel').onclick=()=>this.confirm(false);
   this.$('#yes').onclick=()=>this.reboot();
   this.$('details').ontoggle=()=>{if(!this.$('details').open)this.confirm(false);this.update()};
@@ -343,6 +344,15 @@ class EddieRemote extends HTMLElement {
    }
   }
  }
+ async installAgent(){
+  if(this.installing||!this.on||!this.h.user?.is_admin||!window.confirm('Install the signed Eddie TV Agent 0.13.0 in '+this.c.name+'? The launcher may restart.'))return;
+  const box=this.$('#result');this.installing=true;box.hidden=false;box.textContent='Transferring and checking Agent…';
+  try{
+   const r=await this.h.callWS({type:'call_service',domain:'eddie_tv',service:'install_agent',service_data:{entity_id:this.c.room_sensor,confirm:true},return_response:true});
+   box.textContent=r.response?.result||'Check Agent version on TV';
+  }catch(e){box.textContent=e.message||'Check the TV before retrying.'}
+  finally{this.installing=false;this.update()}
+ }
  async diagnostics(){
   if(this.checking||(!this.direct&&!available(this.adb)))return;
   const op=this.op,box=this.$('#result');this.checking=true;this.update();box.hidden=false;box.textContent='Checking…';
@@ -433,6 +443,15 @@ class EddieRemote extends HTMLElement {
   ];
   if(this.direct){
    const d=this.info;
+   const install=this.$('#agent');
+   if(install){
+    install.hidden=!this.h.user?.is_admin||states[map['Agent version']]?.state==='0.13.0';
+    install.disabled=!!this.phase||!this.on||this.installing||d.status!=='online';
+   }
+   const health=states[this.c.room_sensor]?.attributes?.health;
+   if(health)for(const [label,value] of Object.entries(health)){
+    if(!['Debug switch','Shortcut service','Last broker error'].includes(label))rows.push([label,value]);
+   }
    rows.push(['Last verified port',d.port||'—'],['Verified',d.last_verified?new Date(d.last_verified).toLocaleTimeString():'—'],['MQTT controls',d.mqtt||'Waiting'],['Last control',d.last_action||'—']);
    if(d.status==='offline')rows.push(['Check',d.result||'Retry ADB check']);
   }

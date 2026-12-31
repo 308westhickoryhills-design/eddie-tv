@@ -30,12 +30,12 @@ async def run():
     proc=subprocess.Popen(['java','home.eddie.tv.pilot.Probe'],stdin=subprocess.PIPE)
     try:
         await wait(lambda:count('apps')>0)
-        assert len(configs())==14 and (base+'availability','online') in events
-        assert len({o['unique_id'] for o in configs().values()})==14
+        assert len(configs())==17 and (base+'availability','online') in events
+        assert len({o['unique_id'] for o in configs().values()})==17
         state=json.loads(next(v for k,v in events if k==base+'state'))
-        assert state['reconnects']==0 and state['session']>=0 and state['reboot']=='Locked'
+        assert state['agent']=='0.13.0' and state['drop']=='None' and state['reconnects']==0 and state['session']>=0 and state['reboot']=='Locked'
         assert [x['payload_press'] for x in configs().values() if 'command_topic' in x]==['REFRESH']
-        assert all(x['device']['sw_version']=='0.11.2' for x in configs().values())
+        assert all(x['device']['sw_version']=='0.13.0' for x in configs().values())
         assert state["launcher"]=="Eddie TV" and state["shortcuts"]=="Connected"
         assert {"Default launcher","Remote shortcuts"}<={v["name"] for v in configs().values()}
         assert state['ram']==605 and 'inventory' not in state
@@ -44,11 +44,11 @@ async def run():
         c.publish(base+'refresh','REBOOT');await asyncio.sleep(3.5);assert count('state')==1
         c.publish(base+'refresh','REFRESH');await wait(lambda:count('state')==2)
         print("PASS ignored unknown command and accepted refresh",flush=True)
-        topic='eddie_tv/media_room/restart_request'
+        topic='eddie_tv/probe/restart_request'
         assert not any(k==topic for k,v in events)
-        app_topic="eddie_tv/media_room/apps_request"
+        app_topic="eddie_tv/probe/apps_request"
         assert not any(k==app_topic for k,v in events)
-        shortcut='eddie_tv/media_room/shortcut_request'
+        shortcut='eddie_tv/probe/shortcut_request'
         assert not any(k==shortcut for k,v in events)
         proc.stdin.write(b'S');proc.stdin.flush()
         await wait(lambda:(shortcut,'CHECK_SHORTCUT_APPROVAL') in events)
@@ -65,12 +65,12 @@ async def run():
         print("PASS app request, separate topic, no retained delivery and two new diagnostic sensors",flush=True)
         print("PASS outgoing reboot check only on demand, no retained delivery",flush=True)
         events.clear();c.publish('homeassistant/status','online')
-        await wait(lambda:count('state') and len(configs())==14)
+        await wait(lambda:count('state') and len(configs())==17)
         print("PASS HA birth reannouncement",flush=True)
         c.disconnect();c.loop_stop();await broker.shutdown();await asyncio.sleep(2)
         events.clear();broker,c=await boot()
         c.publish('homeassistant/status','online')
-        await wait(lambda:count('state') and len(configs())==14)
+        await wait(lambda:count('state') and len(configs())==17)
         state=json.loads(next(v for k,v in events if k==base+'state'))
         assert state['reconnects']>=1
         print("PASS broker restart, reconnect and resubscribe",flush=True)

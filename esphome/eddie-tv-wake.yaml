@@ -24,6 +24,9 @@ globals:
     initial_value: '""'
 
 esphome:
+  # Reserved GAP callback slot on this dedicated ESPHome 2026.12 node.
+  build_flags:
+    - -DESPHOME_ESP32_BLE_GAP_EVENT_HANDLER_COUNT=1
   on_boot:
     # Before the external component's BUS setup and the Bluetooth stack.
     - priority: 1100
@@ -40,6 +43,17 @@ esphome:
             id(eddie_active_pair) = id(eddie_ble).tv_mac_str() + "|" + id(eddie_ble).remote_mac_str();
     - priority: -100
       then:
+        - lambda: |-
+            id(eddie_radio).add_gap_event_callback([](esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *param) {
+              if (!param || !id(wake_once).is_running() || event != ESP_GAP_BLE_ADV_START_COMPLETE_EVT) return;
+              static unsigned starts = 0;
+              if (param->adv_start_cmpl.status == ESP_BT_STATUS_SUCCESS) {
+                id(eddie_starts).publish_state(++starts);
+                id(eddie_last).publish_state("Started");
+              } else {
+                id(eddie_last).publish_state("Failed");
+              }
+            });
         - wait_until:
             condition:
               lambda: return id(eddie_radio).is_active() || id(eddie_radio).is_failed();
@@ -71,7 +85,24 @@ esphome:
             id(eddie_target).publish_state(status);
             id(eddie_status).publish_state("Ready");
 
+sensor:
+  - platform: wifi_signal
+    name: Eddie wake WiFi
+    entity_category: diagnostic
+    update_interval: 60s
+  - platform: template
+    name: Eddie BLE starts
+    id: eddie_starts
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: never
+
 text_sensor:
+  - platform: template
+    name: Eddie last broadcast
+    id: eddie_last
+    entity_category: diagnostic
+    update_interval: never
   - platform: template
     id: eddie_status
     name: "Eddie wake status"
@@ -130,6 +161,7 @@ script:
             lambda: return !id(eddie_in_transition) && !id(eddie_active_pair).empty() && id(eddie_radio).is_active() && !id(eddie_ble).is_failed();
           then:
             - lambda: |-
+                id(eddie_last).publish_state("Unconfirmed");
                 ++id(eddie_wake_count);
                 id(eddie_status).publish_state("Wake requested");
                 id(eddie_ble).wake();

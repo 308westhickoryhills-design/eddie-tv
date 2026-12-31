@@ -54,7 +54,7 @@ struct Store {
  }
  bool sync(){return true;}
 } storage, *global_preferences=&storage;
-struct Entity { std::string state; void publish_state(std::string x){state=x;} } eddie_status, eddie_target;
+struct Entity { std::string state; void publish_state(std::string x){state=x;} } eddie_status, eddie_target, eddie_last;
 struct Script { bool busy=false; int runs=0; bool is_running(){return busy;} void execute(){runs++;} } eddie_restart,wake_once;
 struct Radio {bool active=true; bool is_active(){return active;} bool is_failed(){return false;}} eddie_radio;
 struct BLE {
@@ -98,7 +98,7 @@ int main(){
  assert(eddie_in_transition && !can_wake() && eddie_restart.runs==1);
  reboot();assert(eddie_target.state=="@ack@"&&can_wake());
  configure(value);assert(eddie_restart.runs==1);
- wake_once.busy=true;press();assert(eddie_ble.calls==1&&eddie_status.state=="Wake requested");
+ wake_once.busy=true;press();assert(eddie_last.state=="Unconfirmed");assert(eddie_ble.calls==1&&eddie_status.state=="Wake requested");
  configure(other);assert(eddie_restart.runs==1);finish();wake_once.busy=false;
  assert(eddie_status.state.find("Ready")==0 && eddie_wake_count==1);
  configure(other);assert(eddie_restart.runs==2 && !can_wake());

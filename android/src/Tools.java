@@ -54,9 +54,11 @@ public class Tools extends Activity {
         ScrollView frame=new ScrollView(this);frame.setBackgroundColor(BG);
         page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(40),dp(20),dp(40),dp(32));frame.addView(page);setContentView(frame);
-        text("EDDIE TV    /    XIAOMI                                          0.11.2",15,MINT);
+        text("EDDIE TV    /    XIAOMI                                          0.13.0",15,MINT);
         text(this instanceof Center?"Home & remote":apps?"TV apps":"Device controls",27,LIGHT);
         first=null;
+        if(!apps && !(this instanceof Center))
+            text("Wireless debugging · "+Agent.wireless(this)+"     •     MQTT ID · "+Prefs.id(this),15,MINT);
         if(apps)showApps();else controls();
         if(first!=null)first.requestFocus();
     }

@@ -1,6 +1,6 @@
 # Android 0.11.2 · TV shortcut recovery
 
-HA 0.12.2 works with Android 0.11.1 and 0.11.2. Keep it installed as your launcher. For independent builds, see [development](development.md). Android requires the original signing key for an in-place update. Never uninstall an active launcher without first restoring and verifying a working alternative.
+[Version 0.13.0 and multi-room setup](rooms.md) covers the current update. HA 0.12.2 works with Android 0.11.1 and 0.11.2. Keep it installed as your launcher. For independent builds, see [development](development.md). Android requires the original signing key for an in-place update. Never uninstall an active launcher without first restoring and verifying a working alternative.
 
 1. Complete [Home Assistant setup](Home-Assistant.md) for direct control.
 2. Check MQTT setup on the Xiaomi and configure the broker locally.

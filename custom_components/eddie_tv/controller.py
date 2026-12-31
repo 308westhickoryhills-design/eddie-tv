@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import time
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from homeassistant.components import mqtt
 from homeassistant.core import SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
@@ -50,6 +52,15 @@ def install(hass):
         ):
             raise HomeAssistantError("Restart requires an awake room and confirmation")
         action = call.service
+        if action == "install_agent" and (
+            not call.context.user_id
+            or call.context.parent_id is not None
+            or call.data.get("confirm") is not True
+            or not unit.awake()
+        ):
+            raise HomeAssistantError(
+                "Wake the box and confirm the Agent install directly as an administrator"
+            )
         if action == "shortcut_access":
             mode = call.data["mode"]
             if mode != "inspect" and (
@@ -66,9 +77,15 @@ def install(hass):
         if call.service != "restart" and call.return_response:
             return {"result": result, "port": unit.info["port"]}
 
-    for name in ("check", "restart", "ensure_accessibility", "shortcut_access"):
+    for name in (
+        "install_agent",
+        "check",
+        "restart",
+        "ensure_accessibility",
+        "shortcut_access",
+    ):
         fields = {vol.Required("entity_id"): cv.entity_id}
-        if name == "restart":
+        if name in ("restart", "install_agent"):
             fields[vol.Required("confirm")] = bool
         if name == "shortcut_access":
             fields[vol.Optional("mode", default="inspect")] = vol.In(
@@ -85,6 +102,19 @@ def install(hass):
             if name != "restart"
             else SupportsResponse.NONE,
         )
+
+
+def room_topics(uid, legacy):
+    topics = dict(link.TOPICS) if legacy else {}
+    match = re.fullmatch(r"eddie_([a-f0-9]{12})_uptime", uid or "")
+    if match:
+        topics.update(
+            {
+                topic.replace("/media_room/", "/" + match[1] + "/"): rule
+                for topic, rule in link.TOPICS.items()
+            }
+        )
+    return topics
 
 
 class Unit:
@@ -114,7 +144,7 @@ class Unit:
         return self.hass.states.is_state(self.entry.options["remote"], "on")
 
     def update(self, **changes):
-        self.info.update(changes)
+        self.info.update(changes, probe_failures=self.failures)
         if self.sensor and not self.closed:
             self.sensor.async_write_ha_state()
 
@@ -125,7 +155,13 @@ class Unit:
             )
         )
         self.schedule(2)
-        if not self.entry.options.get("mqtt_controls", True):
+        uptime = self.entry.options.get("mqtt_uptime")
+        anchor = er.async_get(self.hass).async_get(uptime) if uptime else None
+        self.topics = room_topics(
+            anchor.unique_id if anchor and anchor.platform == "mqtt" else None,
+            self.entry.options.get("mqtt_controls", True),
+        )
+        if not self.topics:
             self.update(mqtt="Controls disabled")
             return
         self.entry.async_create_background_task(
@@ -137,7 +173,7 @@ class Unit:
             subs = []
             try:
                 if await mqtt.async_wait_for_mqtt_client(self.hass):
-                    for topic in link.TOPICS:
+                    for topic in self.topics:
                         subs.append(
                             await mqtt.async_subscribe(
                                 self.hass, topic, self.receive, qos=0
@@ -157,7 +193,7 @@ class Unit:
 
     @callback
     def receive(self, msg):
-        rule = link.TOPICS.get(msg.topic)
+        rule = self.topics.get(msg.topic)
         if self.closed or msg.retain or not rule or msg.payload != rule[0]:
             return
         self.entry.async_create_background_task(
@@ -207,7 +243,9 @@ class Unit:
             raise HomeAssistantError("Eddie TV is busy. Retry after the current check.")
         self.busy = True
         self.checking = action == "check"
-        expires = expires or time.monotonic() + 14
+        expires = expires or time.monotonic() + (
+            60 if action == "install_agent" else 14
+        )
         try:
             port, result = await self.hass.async_add_executor_job(
                 link.operate,

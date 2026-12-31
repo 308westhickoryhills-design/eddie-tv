@@ -189,6 +189,18 @@
           "description": "Only required for Allow or Restore. Review this app before allowing access to restricted settings."
         }
       }
+    },
+    "install_agent": {
+      "name": "Install or update Android Agent",
+      "description": "Install the verified signed Eddie TV Agent 0.13.0 on the awake Xiaomi. The launcher may restart.",
+      "fields": {
+        "entity_id": {
+          "name": "Room connection"
+        },
+        "confirm": {
+          "name": "Confirm installation"
+        }
+      }
     }
   }
 }

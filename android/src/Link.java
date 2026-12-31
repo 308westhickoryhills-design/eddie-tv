@@ -13,6 +13,12 @@ final class Link implements Runnable {
     }
     final String id,root,uri,user,password,prefix;
     final Host host;
+    volatile String lastDrop="None";
+    static String reason(Throwable t){
+        if(t==null)return "Connection closed";
+        String message=t instanceof MqttException?"MQTT "+((MqttException)t).getReasonCode():t.getClass().getSimpleName();
+        return message+(t.getCause()==null?"":" / "+t.getCause().getClass().getSimpleName());
+    }
     volatile boolean stopped,discover,refresh;
     Link(String id,String uri,String user,String password,String prefix,Host host) {
         this.id=id; this.uri=uri; this.user=user; this.password=password; this.prefix=prefix;
@@ -28,7 +34,7 @@ final class Link implements Runnable {
         if(stopped||c==null||!c.isConnected())return false;
         try{
             // Non-retained, QoS 0, no application retry. The shell checks for local confirmation.
-            c.publish(topic,body.getBytes(StandardCharsets.UTF_8),0,false);
+            c.publish(root+topic.substring(topic.lastIndexOf('/')+1),body.getBytes(StandardCharsets.UTF_8),0,false);
             return true;
         }catch(Exception failed){return false;}
     }
@@ -38,9 +44,9 @@ final class Link implements Runnable {
     }
     void announce(MqttClient c)throws Exception{
         JSONObject device=new JSONObject().put("identifiers",new JSONArray().put("eddie_"+id))
-         .put("name","Eddie TV Xiaomi").put("manufacturer","Xiaomi").put("model","TV Box S (3rd Gen)").put("sw_version","0.11.2");
+         .put("name","Eddie TV Xiaomi").put("manufacturer","Xiaomi").put("model","TV Box S (3rd Gen)").put("sw_version","0.13.0");
         String[][] entities={
-          {"launcher","Default launcher",""},{"shortcuts","Remote shortcuts",""},{"session","MQTT session","s"},{"reconnects","MQTT reconnects",""},
+          {"wireless","Wireless debugging",""},{"drop","Last MQTT error",""},{"agent","Agent version",""},{"launcher","Default launcher",""},{"shortcuts","Remote shortcuts",""},{"session","MQTT session","s"},{"reconnects","MQTT reconnects",""},
           {"pressure","Memory status",""},{"reboot","Reboot access",""},
           {"ram","Available RAM","MiB"},{"storage","Free storage","MiB"},{"uptime","Uptime","s"},
           {"display","Display mode",""},{"apps","TV app count",""},{"owner","Agent owner status",""},
@@ -77,7 +83,7 @@ final class Link implements Runnable {
                 if(!user.isEmpty()){cfg.setUserName(user);cfg.setPassword(password.toCharArray());}
                 c.setCallback(new MqttCallback(){
                     public void deliveryComplete(IMqttDeliveryToken t){}
-                    public void connectionLost(Throwable t){}
+                    public void connectionLost(Throwable t){if(!stopped)lastDrop=reason(t);}
                     public void messageArrived(String topic,MqttMessage m){
                         if(m.getPayload().length>16)return;
                         if(topic.equals(prefix+"/status") && m.toString().equals("online"))discover=true;
@@ -98,7 +104,7 @@ final class Link implements Runnable {
                         boolean announceNow=discover;discover=false;refresh=false;
                         if(announceNow)announce(c);
                         JSONObject state=host.sample();
-                        state.put("session",(System.nanoTime()-connectedAt)/1000000000L).put("reconnects",reconnects);
+                        state.put("drop",lastDrop).put("agent","0.13.0").put("session",(System.nanoTime()-connectedAt)/1000000000L).put("reconnects",reconnects);
                         Object inventory=state.remove("inventory");
                         send(c,root+"availability","online",true);
                         send(c,root+"state",state.toString(),false);
@@ -110,7 +116,7 @@ final class Link implements Runnable {
                 }
                 if(!stopped)host.status("Broker disconnected • retrying");
             }catch(Exception e){
-                String reason=e instanceof MqttException?"MQTT "+((MqttException)e).getReasonCode():e.getClass().getSimpleName();
+                String reason=reason(e);if(!stopped)lastDrop=reason;
                 if(!stopped)host.status(reason+" • retry in "+delay+" s");
             }finally{
                 client=null;

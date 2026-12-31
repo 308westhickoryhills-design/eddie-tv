@@ -1,9 +1,17 @@
 """Passively observe Home Assistant state changes. Never send a wake or key."""
 
+from datetime import timedelta
+
+from homeassistant.components import persistent_notification
 from homeassistant.components.sensor import RestoreSensor
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.util import dt as dt_util
 
 from . import DOMAIN
@@ -35,8 +43,12 @@ class Room(RestoreSensor):
             name="Eddie TV " + self.room,
             manufacturer="Eddie TV",
             model="Room controller",
-            sw_version="0.12.2",
+            sw_version="0.13.0",
         )
+        self.health = {}
+        self.issue = None
+        self.since = None
+        self.notified = None
         self.history = []
         self.start = None
         self.deadline = self.settling = None
@@ -62,6 +74,108 @@ class Room(RestoreSensor):
             async_track_state_change_event(self.hass, ids, self.changed)
         )
         self.async_on_remove(self.cancel_timers)
+        self.async_on_remove(
+            async_track_time_interval(self.hass, self.monitor, timedelta(seconds=30))
+        )
+        self.monitor(dt_util.utcnow())
+        self.async_on_remove(self.dismiss_health)
+
+    @callback
+    def dismiss_health(self):
+        if self.notified:
+            persistent_notification.async_dismiss(
+                self.hass, "eddie_tv_" + self.entry.entry_id
+            )
+
+    @callback
+    def monitor(self, now):
+        registry = er.async_get(self.hass)
+        health = {}
+        for anchor, labels in (
+            (
+                "wake_button",
+                {
+                    "Eddie wake status": "ESP32 assignment",
+                    "Eddie wake WiFi": "ESP32 Wi-Fi",
+                    "Eddie BLE starts": "BLE starts since boot",
+                    "Eddie last broadcast": "Last BLE broadcast",
+                },
+            ),
+            (
+                "mqtt_uptime",
+                {
+                    "Wireless debugging": "Debug switch",
+                    "Remote shortcuts": "Shortcut service",
+                    "Last MQTT error": "Last broker error",
+                },
+            ),
+        ):
+            entity = (
+                registry.async_get(self.cfg[anchor]) if self.cfg.get(anchor) else None
+            )
+            if not entity or not entity.device_id:
+                continue
+            for item in er.async_entries_for_device(registry, entity.device_id):
+                if item.platform != entity.platform or item.original_name not in labels:
+                    continue
+                state = self.hass.states.get(item.entity_id)
+                if state:
+                    health[labels[item.original_name]] = state.state + (
+                        " dBm"
+                        if item.original_name == "Eddie wake WiFi"
+                        and state.state not in ("unknown", "unavailable")
+                        else ""
+                    )
+        issue = None
+        if self.value("wake_button") in ("unavailable", "missing"):
+            issue = "ESP32 offline. Check power and Wi-Fi."
+        elif health.get("ESP32 assignment") in (
+            "Unassigned",
+            "Storage error",
+            "Bluetooth unavailable",
+            "Target mismatch or BLE setup failed",
+        ):
+            issue = "Check ESP32 assignment and Bluetooth in ESPHome."
+        elif health.get("Last BLE broadcast") in ("Failed", "Unconfirmed"):
+            issue = "ESP32 did not confirm advertising. Check its log."
+        elif self.value("remote") == "on":
+            if self.unit and self.unit.failures >= 3:
+                issue = (
+                    "ADB unavailable. Check Wireless debugging and the current port."
+                )
+                if health.get("Debug switch") == "Off":
+                    issue = "Agent reports Wireless debugging off. Enable it in Developer options."
+            elif self.cfg.get("mqtt_uptime") and self.value("mqtt_uptime") in (
+                "missing",
+                "unknown",
+                "unavailable",
+            ):
+                issue = "MQTT uptime offline. Check the Agent and broker."
+            elif health.get("Shortcut service") == "Disconnected":
+                issue = "Remote shortcuts disconnected. Check Accessibility on the TV."
+        if issue != self.issue:
+            self.since = now
+            self.issue = issue
+        key = "eddie_tv_" + self.entry.entry_id
+        if self.notified != issue and (
+            not issue or (now - self.since).total_seconds() >= 90
+        ):
+            if issue:
+                persistent_notification.async_create(
+                    self.hass,
+                    issue,
+                    title="Eddie TV · " + self.room,
+                    notification_id=key,
+                )
+            else:
+                persistent_notification.async_dismiss(self.hass, key)
+            self.notified = issue
+        health["Room health"] = issue or (
+            "Monitoring" if self.value("remote") == "on" else "Standby or offline"
+        )
+        if health != self.health:
+            self.health = health
+            self.async_write_ha_state()
 
     def value(self, key):
         entity_id = self.cfg.get(key)
@@ -85,6 +199,7 @@ class Room(RestoreSensor):
         a = self.cfg.get("adb_entity")
         return {
             "eddie_tv_room": True,
+            "health": dict(self.health),
             "room": self.room,
             "bindings": self.cfg,
             "direct": dict(self.unit.info) if self.unit else None,

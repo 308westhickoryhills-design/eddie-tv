@@ -72,8 +72,14 @@ public class Agent extends Service {
         if(instance==this)instance=null;
         revision++;if(active!=null)active.stop();state="Stopped";super.onDestroy();
     }
+    static String wireless(Context context){
+        try{
+            int mode=android.provider.Settings.Global.getInt(context.getContentResolver(),"adb_wifi_enabled",-1);
+            return mode==1?"On":mode==0?"Off":"Unknown";
+        }catch(RuntimeException e){return "Unknown";}
+    }
     JSONObject snapshot()throws Exception{
-        JSONObject j=new JSONObject();
+        JSONObject j=new JSONObject().put("wireless",wireless(this));
         ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(m);
         j.put("ram",m.availMem>>20).put("storage",getFilesDir().getUsableSpace()>>20)
           .put("uptime",SystemClock.elapsedRealtime()/1000).put("build",Build.VERSION.INCREMENTAL);

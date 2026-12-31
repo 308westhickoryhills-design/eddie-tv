@@ -426,7 +426,32 @@ async def main():
                     service._load_services_file,
                     await loader.async_get_integration(h, "eddie_tv"),
                 )
-                assert "shortcut_access" in desc
+                assert "shortcut_access" in desc and "install_agent" in desc
+                a = controller.room_topics("eddie_aaaaaaaaaaaa_uptime", True)
+                b = controller.room_topics("eddie_bbbbbbbbbbbb_uptime", False)
+                assert len(a) == 6 and len(b) == 3 and not (a.keys() & b.keys())
+                assert not controller.room_topics("invalid", False)
+                assert "eddie_tv/bbbbbbbbbbbb/apps_request" in b
+                from homeassistant.components import persistent_notification as pn
+                from datetime import timedelta
+
+                unit = h.data["eddie_tv_units"][e.entry_id]
+                t = dt_util.utcnow()
+                with (
+                    patch.object(pn, "async_create") as notify,
+                    patch.object(pn, "async_dismiss") as dismiss,
+                ):
+                    unit.failures = 3
+                    unit.sensor.monitor(t)
+                    unit.sensor.monitor(t + timedelta(seconds=89))
+                    notify.assert_not_called()
+                    unit.sensor.monitor(t + timedelta(seconds=90))
+                    unit.sensor.monitor(t + timedelta(seconds=120))
+                    notify.assert_called_once()
+                    unit.failures = 0
+                    unit.sensor.monitor(t + timedelta(seconds=150))
+                    dismiss.assert_called_once()
+                print("Isolated MQTT topics and delayed ADB alert and recovery passed")
 
                 async def review(ctx=None, **choices):
                     return await h.services.async_call(
@@ -456,6 +481,25 @@ async def main():
                     else:
                         raise AssertionError("Missing direct confirmation accepted")
                 assert actions[-1] == "shortcut_inspect"
+                for actor, ok in [
+                    (None, True),
+                    (ctx, False),
+                    (core.Context(user_id=admin.id, parent_id="test"), True),
+                    (ctx, True),
+                ]:
+                    try:
+                        await h.services.async_call(
+                            "eddie_tv",
+                            "install_agent",
+                            dict(data, confirm=ok),
+                            blocking=True,
+                            context=actor,
+                        )
+                    except HomeAssistantError:
+                        assert actor is not ctx or not ok
+                    else:
+                        assert actor is ctx and ok
+                assert actions.count("install_agent") == 1
                 await review(ctx, mode="allow", confirm=True)
                 await review(ctx, mode="restore", confirm=True)
                 assert actions[-2:] == ["shortcut_allow", "shortcut_restore"]

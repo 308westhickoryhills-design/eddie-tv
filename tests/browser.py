@@ -170,7 +170,12 @@ with sync_playwright() as lib:
     ok("calls.length===3")
     ev("""calls=[];link.adb_provider='eddie_tv';link.direct={status:'offline',mqtt:'Subscribed'};h.states[cfg.remote].state='on';h.states[roomId].state='connected';paint();hit('#check')""")
     ok("request.domain==='eddie_tv' && request.service==='check' && request.service_data.entity_id===roomId && !request.service_data.command")
-    ev("link.direct={status:'online',port:41234,mqtt:'Subscribed'};paint();hit('#restart');hit('#yes');hit('#yes')")
+    ev("link.direct={status:'online',port:41234,mqtt:'Subscribed'};paint()")
+    ev("h.user={is_admin:true};q('details').open=true;link.health={'Room health':'Monitoring'};paint();window.confirm=()=>false;hit('#agent')")
+    ok("request.service==='check' && !q('#agent').hidden && q('dl').textContent.includes('Monitoring')")
+    ev("window.confirm=()=>true;hit('#agent')")
+    ok("request.service==='install_agent' && request.service_data.entity_id===roomId && request.service_data.confirm")
+    ev("hit('#restart');hit('#yes');hit('#yes')")
     ok("calls.length===1 && calls[0][0]==='eddie_tv' && calls[0][1]==='restart' && calls[0][2].confirm===true && calls[0][2].entity_id===roomId")
     ev("shell.remove()")
     assert not errors,errors

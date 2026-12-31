@@ -1,3 +1,11 @@
+# Verification · Eddie TV 0.13.0
+
+Version code 15. APK SHA-256
+
+    da08ebde7fcd72fe1ea35cbcd1c761f86d5a7b82dda890be13db13c45533e4d1
+
+Verified v3 signature and matching certificate from 0.11.1. For a separate build, use your own signing key and pin the exact output digest. An in-place upgrade requires the existing signing identity. Physical installation, radio reception and projector power require a live room test.
+
 # Verification · Eddie TV 0.11.2
 
 APK SHA-256

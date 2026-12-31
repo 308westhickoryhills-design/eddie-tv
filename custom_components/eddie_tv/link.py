@@ -1,5 +1,6 @@
 """Short-lived wireless debugging sessions for the selected Xiaomi."""
 
+import hashlib
 import json
 import logging
 import os
@@ -7,6 +8,7 @@ import re
 import shlex
 import tempfile
 import time
+import uuid
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 
@@ -160,7 +162,9 @@ COMPONENT = re.compile(r"[a-zA-Z_][a-zA-Z0-9_.]*/[.]?[a-zA-Z_][a-zA-Z0-9_.$]*")
 
 
 # A separate, explicit HA admin action. MQTT and Repair once cannot invoke this.
+AGENT_DIGEST = "da08ebde7fcd72fe1ea35cbcd1c761f86d5a7b82dda890be13db13c45533e4d1"
 APK_VERSIONS = {
+    AGENT_DIGEST: "0.13.0",
     "49dc3a4ea6dbbdc5a7958dc6df312465cc8696f3c11a6feea99e7b206e9dbe2f": "0.11.1",
     "7d27104bae9aff0d1f4d5202a317c45bf492b68c1d41726c3328f6229c3d590f": "0.11.2",
 }
@@ -307,6 +311,68 @@ def approved(client, action, expires):
     return None
 
 
+def install_agent(client, expires, config_dir=None):
+    """Only the pinned APK. No uninstalls, downgrades, user paths or URL inputs."""
+    apk = Path(__file__).with_name("agent.apk")
+    if not apk.is_file() and config_dir:
+        apk = config_dir / "Eddie-TV-0.13.0.apk"
+    if not apk.is_file():
+        raise Refused(
+            "Place Eddie-TV-0.13.0.apk in the Home Assistant configuration folder"
+        )
+    if (
+        apk.stat().st_size != 379331
+        or hashlib.sha256(apk.read_bytes()).hexdigest() != AGENT_DIGEST
+    ):
+        raise Refused("Agent APK failed verification")
+
+    def installed():
+        parts = run(client, APK_DIGEST).split()
+        return parts[0] if parts else None
+
+    current = installed()
+    if current == AGENT_DIGEST:
+        return "Agent 0.13.0 already installed"
+    if current is not None and current not in APK_VERSIONS:
+        raise Refused(
+            "Unrecognized installed Agent. Check its version before updating."
+        )
+    tmp = "/data/local/tmp/eddie-" + uuid.uuid4().hex + ".apk"
+    try:
+        client.push(str(apk), tmp, transport_timeout_s=6, read_timeout_s=8)
+        if (
+            run(client, "sha256sum < " + tmp).split()[:1] != [AGENT_DIGEST]
+            or run(client, "am get-current-user") != "0"
+            or time.monotonic() >= expires
+        ):
+            raise Refused("Transfer or user check failed. Installation cancelled.")
+        try:
+            result = client.shell(
+                "pm install -r --user 0 " + tmp,
+                transport_timeout_s=35,
+                read_timeout_s=36,
+                timeout_s=40,
+            )
+            if installed() == AGENT_DIGEST:
+                return "Verified Agent 0.13.0 · check MQTT and remote shortcuts"
+            if "Failure" in result:
+                raise Refused(
+                    "Android declined installation. Keep the current launcher installed."
+                )
+        except Refused:
+            raise
+        except Exception as error:  # noqa: BLE001
+            _LOGGER.warning("Agent update reply interrupted (%s)", type(error).__name__)
+        raise Refused(
+            "Install unconfirmed. Check Agent version on the TV before retrying."
+        )
+    finally:
+        try:
+            run(client, "rm -f " + tmp)
+        except Exception as error:  # noqa: BLE001
+            _LOGGER.warning("Unable to remove temporary APK (%s)", type(error).__name__)
+
+
 def operate(path, last, fallback, action, expires, verify=False):
     """Retry only a read-only probe. Never repeat a claim or a write."""
     try:
@@ -359,6 +425,8 @@ def operate(path, last, fallback, action, expires, verify=False):
                 store(path, record)
             if action in ("shortcut_inspect", "shortcut_allow", "shortcut_restore"):
                 return port, shortcut_access(client, action, expires, path, record)
+            if action == "install_agent":
+                return port, install_agent(client, expires, path.parents[2])
             if action == "bluetooth":
                 try:
                     details = client.shell(

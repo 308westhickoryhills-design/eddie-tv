@@ -37,7 +37,7 @@ public class Setup extends Activity {
         prefs=Prefs.get(this);
         ScrollView view=new ScrollView(this);view.setBackgroundColor(0xff101c28);column=new LinearLayout(this);column.setOrientation(1);
         column.setPadding(dp(38),dp(18),dp(38),dp(28));view.addView(column);setContentView(view);
-        label("EDDIE TV    /    MQTT     •     0.11.2",20,0xff7bedd2);
+        label("EDDIE TV    /    MQTT     •     0.13.0",20,0xff7bedd2);
         state=label(Agent.state,16,0xffffd38f);
         label("Use a dedicated broker login. Enter the password with the TV keyboard.",14,0xffc1d2e6);
         int text=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;

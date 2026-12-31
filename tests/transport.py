@@ -5,7 +5,7 @@ import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace as Obj
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "custom_components" / "eddie_tv")
@@ -13,7 +13,51 @@ sys.path.insert(
 import link
 
 
+def update_tests():
+    old = next(k for k, v in link.APK_VERSIONS.items() if v == "0.11.2")
+    for mode in ("new", "old", "same", "unknown", "corrupt", "wrong_user", "timeout"):
+        client = Mock()
+        before = {"new": "", "same": link.AGENT_DIGEST, "unknown": "other"}.get(
+            mode, old
+        )
+        client.shell.return_value = "Success"
+        if mode == "timeout":
+            client.shell.side_effect = TimeoutError
+
+        def run(c, cmd, client=client, before=before, mode=mode):
+            if cmd == link.APK_DIGEST:
+                return link.AGENT_DIGEST if client.shell.called else before
+            if cmd == "am get-current-user":
+                return "10" if mode == "wrong_user" else "0"
+            if cmd.startswith("sha256sum < "):
+                return "bad" if mode == "corrupt" else link.AGENT_DIGEST
+            assert cmd.startswith("rm -f /data/local/tmp/eddie-")
+            return ""
+
+        with (
+            patch.object(link, "run", run),
+            patch.object(Path, "is_file", return_value=True),
+            patch.object(Path, "stat", return_value=Obj(st_size=379331)),
+            patch.object(
+                link.hashlib,
+                "sha256",
+                return_value=Obj(hexdigest=lambda: link.AGENT_DIGEST),
+            ),
+            patch.object(Path, "read_bytes", return_value=b"fixture"),
+        ):
+            try:
+                assert "0.13.0" in link.install_agent(client, time.monotonic() + 60)
+                assert mode in ("new", "old", "same")
+            except link.Refused:
+                assert mode in ("unknown", "corrupt", "wrong_user", "timeout")
+        assert client.shell.call_count == int(mode in ("new", "old", "timeout"))
+        if client.shell.called:
+            assert client.shell.call_args.args[0].startswith("pm install -r --user 0 ")
+    print("Agent install, update, digest, wrong user and no replay passed")
+
+
 def check():
+    update_tests()
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "keys" / "box"
         with patch.object(link, "pair") as pair:

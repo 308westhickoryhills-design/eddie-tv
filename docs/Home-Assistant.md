@@ -1,5 +1,7 @@
 # Pair Eddie TV with Home Assistant
 
+See [0.13.0 room setup](rooms.md) for Agent installation, MQTT routing and second-room setup.
+
 ## Before you start
 
 Back up your current setup. If you used the old Eddie TV MQTT restart or controls automations, disable them before enabling direct ADB. Leave the original Xiaomi remote paired. Keep Android TV Remote paired for navigation. Wake the box and enable **Developer options → Wireless debugging** on a trusted private LAN. Note the IP and connect port on the main screen.
@@ -31,7 +33,7 @@ entity: sensor.eddie_tv_media_room_connection
 
 Try navigation and the dashboard ADB check while the box is awake. Put it in standby and test one wake press. Check the display, remote and Android TV Remote status. Verify HDMI-CEC if only the box wakes. A green ESP32 assignment check cannot confirm the physical wake. A restart interrupts playback.
 
-Android 0.11.1 uses the fixed eddie_tv/media_room MQTT topics. The first direct room subscribes. Additional rooms can use wake, navigation and direct admin actions independently. Removing the first room does not automatically promote another. Use Configure on the intended primary room.
+Android 0.13.0 routes controls by the selected Agent uptime sensor. Android 0.11.1 uses the fixed eddie_tv/media_room MQTT topics. The first direct room subscribes. Additional rooms can use wake, navigation and direct admin actions independently. Removing the first room does not automatically promote another. Use Configure on the intended primary room.
 
 ## How it works
 
@@ -47,6 +49,6 @@ Turn off direct ADB in the room settings to keep the remote and BLE wake without
 
 ## Validation
 
-Tested locally using Home Assistant Core 2026.12.3 and Python 3.14 with simulated devices, mocked MQTT and enrollment, plus Chromium and a real TLS 1.3 client against a loopback ADB fixture. This build needs its first physical Xiaomi pairing and live LAN test. Home Assistant installs the experimental adb-shell-wifi Wi-Fi extra at 0.5.0. The signed Android app is distributed separately. No Python wheels or private keys are bundled.
+Tested locally using Home Assistant Core 2026.12.3 and Python 3.14 with simulated devices, mocked MQTT and enrollment, plus Chromium and a real TLS 1.3 client against a loopback ADB fixture. This build needs its first physical Xiaomi pairing and live LAN test. Home Assistant installs the experimental adb-shell-wifi Wi-Fi extra at 0.5.0. No Python wheels or private keys are bundled.
 
 Tests live in **tests/**. From there run **python core.py**, **python transport.py**, **python accessibility.py**, **python loopback.py** and **CHROME=/path/to/chromium python browser.py** with the Home Assistant, frontend, MQTT, ADB Wi-Fi, PyYAML, Playwright and OpenSSL dependencies available. The YAML under tests supplies synthetic card inputs for legacy regression tests. Use the root card YAML for installation.

@@ -2,6 +2,8 @@
 
 Local launcher, dashboard remote and Bluetooth wake for the Xiaomi TV Box S (3rd Gen). Direct control currently recognizes **MiTV-AFMU0 / twilight** on Android user 0. Tested development target is Android 14.
 
+**0.13.0** adds room-specific MQTT requests, confirmed Agent installation, health notifications, wireless debugging status and ESP32 radio diagnostics. [Upgrade or add a second room](docs/rooms.md).
+
 **Home Assistant 0.12.2** reuses the saved box and last working port during ESP32 setup. If setup fails, Eddie now distinguishes an ADB connection problem from a box identity mismatch or a failed Bluetooth read. [Recover an existing room](docs/Home-Assistant.md#recover-an-existing-room).
 
 **Home Assistant 0.12.1** includes [manual shortcut access review](docs/installation.md#review-restricted-settings) for Xiaomi boxes missing the approval menu. This is optional and defaults to inspection. No Android or ESPHome upgrade is required for a box running the signed Android 0.11.1 or 0.11.2 build.
@@ -14,7 +16,7 @@ Local launcher, dashboard remote and Bluetooth wake for the Xiaomi TV Box S (3rd
 2. Add `https://github.com/308westhickoryhills-design/eddie-tv` to **HACS → Custom repositories** as **Integration**. Download Eddie TV and restart Home Assistant. Back up an existing manual installation before switching.
 3. Install the [programmable ESP32 package](esphome/README.md) for programmable wake. You can keep a working static wake button and skip programming.
 4. Follow the [pairing and dashboard guide](docs/Home-Assistant.md). The dashboard module loads with the integration. No separate ADB mDNS integration is required.
-5. The existing Android **0.11.1** works. **0.11.2** adds live TV shortcut repair feedback. [Android setup](docs/installation.md) covers shortcut recovery. This source tree does not include a signed APK.
+5. The existing Android **0.11.1** works. **0.11.2** adds live TV shortcut repair feedback. [Android setup](docs/installation.md) covers shortcut recovery.
 
 HACS manages the integration and card. The ESP32 and Android app have separate installation steps. Test wake and the physical remote before deploying to another room. HDMI-CEC controls whether the connected display wakes.
 
