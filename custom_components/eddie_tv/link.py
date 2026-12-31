@@ -53,6 +53,10 @@ TOPICS = {
 class Refused(Exception):
     """No matching unit, missing key or unusable connection."""
 
+    def __init__(self, message, *, reason=None):
+        super().__init__(message)
+        self.reason = reason
+
 
 def valid_port(p):
     return type(p) is int and 1024 <= p <= 65535 and p != 5555
@@ -114,7 +118,7 @@ def connect(port, private, host):
             and transport._is_tls
             and transport._connection.getpeercert(binary_form=True)
         ):
-            raise Refused("Wireless debugging TLS required")
+            raise Refused("Wireless debugging TLS required", reason="tls_failed")
         return client
     except Exception:
         client.close()
@@ -315,38 +319,60 @@ def operate(path, last, fallback, action, expires, verify=False):
     host = record.get("host")
     if not local_host(host):
         raise Refused("Select your box again in Configure")
-    for port in candidates(last or record.get("port"), fallback, host):
+    first = last or record.get("port")
+    failed = None
+    identity_started = False
+    for port in candidates(first, fallback, host):
         if time.monotonic() >= expires:
             break
         client = None
         try:
             try:
                 client = connect(port, key, host)
+                identity_started = True
                 identity = run(client, IDENTIFY).splitlines()
             except Refused:
                 raise
             except Exception as error:  # noqa: BLE001
+                failed = type(error).__name__
                 _LOGGER.debug(
-                    "Xiaomi probe on port %s failed (%s)", port, type(error).__name__
+                    "Xiaomi %s on port %s failed (%s)",
+                    "identity read" if client else "connection",
+                    port,
+                    failed,
                 )
                 continue
-            if (
-                len(identity) != 4
-                or identity[:3] != ["MiTV-AFMU0", "twilight", "0"]
-                or identity[3].lower() in ("", "unknown", "null")
-                or record.get("serial", identity[3]) != identity[3]
-            ):
-                raise Refused("Xiaomi identity or Android user mismatch")
+            if len(identity) != 4 or identity[3].lower() in ("", "unknown", "null"):
+                raise Refused(
+                    "ADB connected · incomplete identity", reason="identity_read"
+                )
+            if identity[:2] != ["MiTV-AFMU0", "twilight"]:
+                raise Refused(
+                    "Unsupported Xiaomi model · check the IP", reason="model_mismatch"
+                )
+            if identity[2] != "0":
+                raise Refused("Switch to Android user 0", reason="user_mismatch")
+            if record.get("serial", identity[3]) != identity[3]:
+                raise Refused("Different box · check the IP", reason="serial_mismatch")
             if record.get("port") != port or not record.get("serial"):
                 record.update(serial=identity[3], port=port)
                 store(path, record)
             if action in ("shortcut_inspect", "shortcut_allow", "shortcut_restore"):
                 return port, shortcut_access(client, action, expires, path, record)
             if action == "bluetooth":
-                details = run(
-                    client,
-                    "settings --user 0 get secure bluetooth_address; dumpsys bluetooth_manager | sed -n '/^[[:space:]]*address:/p; /Bonded devices:/,/^ *$/p'",
-                )
+                try:
+                    details = client.shell(
+                        "settings --user 0 get secure bluetooth_address; "
+                        "dumpsys -t 5 bluetooth_manager | sed -n '/^[[:space:]]*address:/p; /Bonded devices:/,/^ *$/p'",
+                        transport_timeout_s=7,
+                        read_timeout_s=7,
+                        timeout_s=9,
+                    ).strip()
+                except Exception as error:
+                    raise Refused(
+                        "Verified Xiaomi · Bluetooth read failed",
+                        reason="bluetooth_failed",
+                    ) from error
                 return port, details
             if action == "check":
                 return port, "Verified Xiaomi · user 0"
@@ -374,4 +400,14 @@ def operate(path, last, fallback, action, expires, verify=False):
         finally:
             if client:
                 client.close()
-    raise Refused("No verified connection · check Wireless debugging and port")
+    if identity_started:
+        raise Refused("ADB connected · could not read identity", reason="identity_read")
+    if failed is None:
+        raise Refused(
+            "Check Wireless debugging is on · enter the current port in Configure",
+            reason="no_port",
+        )
+    raise Refused(
+        "Check Wireless debugging is on · verify IP and port (" + failed + ")",
+        reason="connect_failed",
+    )

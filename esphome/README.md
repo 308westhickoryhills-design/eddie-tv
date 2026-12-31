@@ -19,7 +19,7 @@ packages:
 
 1. In Home Assistant go to **Settings → Devices & services → Eddie TV → Configure** for your existing room. Confirm the **Wake Xiaomi BLE** button belongs to the correct node. Keep direct ADB enabled.
 2. Select the awake Xiaomi by IP. Check the detected ESP32 target before enabling **Program ESP32 wake using the TV and its paired remote**. Select the correct paired Xiaomi remote by suffix if prompted.
-3. For the same box with a working Eddie pairing, leave the six-digit code blank and use the current connect port. For a different box, use a fresh code from that box. See [pairing instructions](../docs/Home-Assistant.md). Do not remove the physical remote.
+3. For the same box, keep Wireless debugging on. Eddie checks the saved pairing automatically in 0.12.2. If prompted, leave both temporary fields blank and use the current connect port. For a different box, use a fresh code from that box. See [pairing instructions](../docs/Home-Assistant.md). Do not remove the physical remote.
 4. Confirm. The ESP32 saves the pair together and restarts only if the target changed. Allow 45 seconds for the matching acknowledgement. Avoid pressing wake during assignment. If the ESP32 is still reconnecting, wait for the device to come online before retrying the confirmation.
 
 ## Live test and recovery

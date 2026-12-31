@@ -19,7 +19,7 @@
       },
       "discover": {
         "title": "Find your Xiaomi",
-        "description": "On the TV, open Wireless debugging → Pair device with pairing code. Match the IP shown there. Select Search again and submit to refresh.\n\nWake button · {button}\n\nESP32 target · {status}\n\nLeave programming off to keep your current wake settings.",
+        "description": "Match the IP on the TV’s Wireless debugging screen. For an existing room, select the same IP to reuse the saved pairing for wake setup. Only open Pair device with pairing code for a new pairing.\n\nWake button · {button}\n\nESP32 target · {status}\n\nLeave programming off to keep your current wake settings.",
         "data": {
           "box": "TV box",
           "configure_wake": "Program ESP32 wake using the TV and its paired remote"
@@ -51,14 +51,22 @@
       "port": "Use the two different ports shown by the box. Port 5555 is unsupported.",
       "code": "Enter all six digits including leading zeroes.",
       "pair_failed": "Pairing failed. Open a new code dialog and use its temporary port and code.",
-      "verify_failed": "Could not verify MiTV-AFMU0 on user 0. Check the connect port, then retry with both temporary fields blank. If Eddie is missing from paired devices, pair again.",
+      "verify_failed": "Unexpected setup error. Check the Eddie TV log in Home Assistant before retrying.",
       "need_pair": "Pair Eddie using the temporary port and code.",
       "host_used": "This address is already assigned to another room.",
       "missing_esp": "Check that the selected ESPHome button and Eddie wake target belong to the same online ESP32. You can also leave programming off.",
       "local_ip": "Enter the box’s private IPv4 address.",
       "adapter": "The box did not report one usable Bluetooth adapter address. Search again and skip wake programming to keep your current setup.",
       "no_remote": "No bonded Xiaomi BLE remote found. Pair the original remote on the TV and retry, or search again and skip wake programming.",
-      "assign_failed": "The ESP32 did not confirm the assignment. Wait for it to reconnect and retry. Check the Eddie wake target entity on that device."
+      "assign_failed": "The ESP32 did not confirm the assignment. Wait for it to reconnect and retry. Check the Eddie wake target entity on that device.",
+      "connect_failed": "Could not connect to ADB. Make sure Wireless debugging is ON on the awake TV. Check its current IP and connect port. Leave both temporary fields blank to reuse Eddie’s pairing.",
+      "tls_failed": "Android did not establish a secure ADB connection. Check the connect port and paired devices on the TV.",
+      "no_port": "No ADB connect port found. Turn on Wireless debugging on the TV and enter the port from its main screen.",
+      "identity_read": "ADB connected but could not read the full box identity. Keep the TV awake and retry.",
+      "model_mismatch": "This device does not report MiTV-AFMU0 / twilight. Check the selected IP.",
+      "user_mismatch": "Switch to Android user 0 on the Xiaomi and retry.",
+      "serial_mismatch": "This box does not match the saved serial number. Check the IP. Pair again only if replacing the box.",
+      "bluetooth_failed": "Xiaomi verified. Reading Bluetooth details failed. Check Bluetooth on the box and retry with both temporary fields blank."
     },
     "abort": {
       "already_configured": "Another room already uses these connections. Review the room assignments."
@@ -93,7 +101,7 @@
       },
       "discover": {
         "title": "Find your Xiaomi",
-        "description": "On the TV, open Wireless debugging → Pair device with pairing code. Match the IP shown there. Select Search again and submit to refresh.\n\nWake button · {button}\n\nESP32 target · {status}\n\nLeave programming off to keep your current wake settings.",
+        "description": "Match the IP on the TV’s Wireless debugging screen. For an existing room, select the same IP to reuse the saved pairing for wake setup. Only open Pair device with pairing code for a new pairing.\n\nWake button · {button}\n\nESP32 target · {status}\n\nLeave programming off to keep your current wake settings.",
         "data": {
           "box": "TV box",
           "configure_wake": "Program ESP32 wake using the TV and its paired remote"
@@ -114,14 +122,22 @@
       "port": "Use the two different ports shown by the box. Port 5555 is unsupported.",
       "code": "Enter all six digits including leading zeroes.",
       "pair_failed": "Pairing failed. Open a new code dialog and use its temporary port and code.",
-      "verify_failed": "Could not verify MiTV-AFMU0 on user 0. Check the connect port, then retry with both temporary fields blank. If Eddie is missing from paired devices, pair again.",
+      "verify_failed": "Unexpected setup error. Check the Eddie TV log in Home Assistant before retrying.",
       "need_pair": "Pair Eddie using the temporary port and code.",
       "host_used": "This address is already assigned to another room.",
       "missing_esp": "Check that the selected ESPHome button and Eddie wake target belong to the same online ESP32. You can also leave programming off.",
       "local_ip": "Enter the box’s private IPv4 address.",
       "adapter": "The box did not report one usable Bluetooth adapter address. Search again and skip wake programming to keep your current setup.",
       "no_remote": "No bonded Xiaomi BLE remote found. Pair the original remote on the TV and retry, or search again and skip wake programming.",
-      "assign_failed": "The ESP32 did not confirm the assignment. Wait for it to reconnect and retry. Check the Eddie wake target entity on that device."
+      "assign_failed": "The ESP32 did not confirm the assignment. Wait for it to reconnect and retry. Check the Eddie wake target entity on that device.",
+      "connect_failed": "Could not connect to ADB. Make sure Wireless debugging is ON on the awake TV. Check its current IP and connect port. Leave both temporary fields blank to reuse Eddie’s pairing.",
+      "tls_failed": "Android did not establish a secure ADB connection. Check the connect port and paired devices on the TV.",
+      "no_port": "No ADB connect port found. Turn on Wireless debugging on the TV and enter the port from its main screen.",
+      "identity_read": "ADB connected but could not read the full box identity. Keep the TV awake and retry.",
+      "model_mismatch": "This device does not report MiTV-AFMU0 / twilight. Check the selected IP.",
+      "user_mismatch": "Switch to Android user 0 on the Xiaomi and retry.",
+      "serial_mismatch": "This box does not match the saved serial number. Check the IP. Pair again only if replacing the box.",
+      "bluetooth_failed": "Xiaomi verified. Reading Bluetooth details failed. Check Bluetooth on the box and retry with both temporary fields blank."
     },
     "abort": {
       "already_configured": "Another room already uses these connections. Review the room assignments."

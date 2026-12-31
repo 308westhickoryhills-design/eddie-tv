@@ -1,4 +1,4 @@
-// Eddie TV • Home Assistant card 0.12.1 • MIT
+// Eddie TV • Home Assistant card 0.12.2 • MIT
 // Direct control uses agent 0.10.0. Does not replace the legacy custom element.
 (() => {
 'use strict';
@@ -129,7 +129,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
 <div class="row" id="media"></div><div class="row" id="volume"></div>
 <form><input aria-label="Text for TV" placeholder="Type in a TV search field" autocomplete="off"><button id="send" type="submit">Send</button></form>
 <div id="apps"></div>
-<details><summary>Connection &amp; diagnostics <small>v0.12.1</small></summary>
+<details><summary>Connection &amp; diagnostics <small>v0.12.2</small></summary>
 <div id="journal"></div><dl></dl><div id="tools"></div>
 <div id="confirm" hidden>Restart this TV box now? Playback will stop.<div><button id="cancel">Cancel</button><button id="yes">Restart now</button></div></div>
 <pre id="history" hidden></pre><pre id="result" hidden></pre></details>

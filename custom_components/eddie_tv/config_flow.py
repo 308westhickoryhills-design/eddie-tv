@@ -142,6 +142,14 @@ class Setup:
                 errors["box"] = "host_used"
             elif self.use_wake and not self.target_id:
                 errors["configure_wake"] = "missing_esp"
+            elif (
+                self.host
+                and self.host == self.saved_host
+                and self.use_wake
+                and not self.staged
+            ):
+                # Read-only until the user confirms the verified box and remote.
+                return await self.async_step_pair({"connect_port": self.connect})
             else:
                 return await self.async_step_pair()
         try:
@@ -150,11 +158,25 @@ class Setup:
             _LOGGER.debug("Discovery failed (%s)", type(error).__name__)
             self.found = {}
         self.target_id = discovery.target(self.hass, self.pending["wake_button"])
+        self.saved_host = (
+            self.existing.options.get("adb_host")
+            if self.existing and self.existing.options.get("native_adb")
+            else None
+        )
+        saved_only = (
+            link.local_host(self.saved_host) and self.saved_host not in self.found
+        )
+        if saved_only:
+            self.found[self.saved_host] = (0, 0)
         choices = {
             host: f"{host}  ·  "
             + (f"pairing on {ports[0]}" if ports[0] else "wireless debugging")
             for host, ports in self.found.items()
         }
+        if saved_only:
+            choices[self.saved_host] = (
+                f"{self.saved_host}  ·  saved room, not discovered"
+            )
         choices.update(again="Search again", manual="Enter IP and ports manually")
         return self.async_show_form(
             step_id="discover",
@@ -225,13 +247,20 @@ class Setup:
                         self.use_wake,
                     )
                 except Exception as error:  # noqa: BLE001
-                    _LOGGER.warning("Verification failed (%s)", type(error).__name__)
-                    errors["base"] = (
-                        str(error)
-                        if isinstance(error, link.Refused)
-                        and str(error) in ("no_remote", "adapter", "need_pair")
-                        else "verify_failed"
+                    reason = "verify_failed"
+                    if isinstance(error, link.Refused):
+                        if error.reason:
+                            reason = error.reason
+                        elif str(error) in ("no_remote", "adapter", "need_pair"):
+                            reason = str(error)
+                    _LOGGER.warning(
+                        "Verification failed (%s, %s)",
+                        reason,
+                        type(error.__cause__ or error).__name__,
                     )
+                    errors["base"] = reason
+                    self.pairing = 0
+                    self.connect = port
                 else:
                     return await self.async_step_confirm()
         number = selector.NumberSelector(

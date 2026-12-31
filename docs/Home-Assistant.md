@@ -9,9 +9,9 @@ Back up your current setup. If you used the old Eddie TV MQTT restart or control
 ## Connect a room
 
 1. Go to **Settings → Devices & services → Add integration → Eddie TV**. For an existing room use **Configure**. Choose the Android TV Remote and ESPHome **Wake Xiaomi BLE** button belonging to the same room. Select the matching MQTT uptime sensor if available. Leave ADB media player and wake script empty for direct control.
-2. On the box open **Pair device with pairing code**. Keep it open. Enable **Use direct ADB and search for a Xiaomi box** in Eddie TV and submit. Discovery looks for Android wireless debugging advertisements. Other Android devices may appear. Match the IP and temporary pairing port on your TV.
+2. For a new pairing, open **Pair device with pairing code** and keep it open. For a paired box, stay on the main Wireless debugging screen. Enable **Use direct ADB and search for a Xiaomi box** in Eddie TV and submit. Discovery looks for Android wireless debugging advertisements. Other Android devices may appear. Match the IP and temporary pairing port on your TV.
 3. Select the box or **Search again**. If multicast is blocked choose manual entry. Enable ESP32 programming only if the correct **Eddie wake target** was found. For existing static firmware leave it off.
-4. Verify the connect port from the main screen. Enter the temporary pairing port and six-digit code from the dialog. If reusing a saved Eddie key, leave the code blank. For upgrades from 0.11.1, use **Configure** once to associate your existing key with the chosen address. If the pairing was deleted on the TV, use a fresh code.
+4. Eddie checks the saved pairing automatically when programming wake for the same room and IP. If a form appears, verify the connect port from the main screen. Leave both temporary fields blank to reuse the key. Only enter a temporary pairing port and six-digit code for a new pairing. For upgrades from 0.11.1, use **Configure** once to associate your existing key with the chosen address. If the pairing was deleted on the TV, use a fresh code.
 5. Confirm the verified box and target. If several Xiaomi remotes are bonded, match the address suffix. The ESP32 restarts after an assignment change. Allow up to 45 seconds. If confirmation fails, check that the selected ESP32 is online and retry. An interrupted setup can leave a pairing on Android or a saved assignment on the ESP32.
 6. Refresh the dashboard. Add a **Manual card** using the room connection sensor from the integration. Replace the example entity ID if different.
 
@@ -19,6 +19,13 @@ Back up your current setup. If you used the old Eddie TV MQTT restart or control
 type: custom:eddie-tv-room
 entity: sensor.eddie_tv_media_room_connection
 ```
+
+## Recover an existing room
+
+1. Wake the Xiaomi with the original remote. Check that **Developer options → Wireless debugging** is on and the TV is connected to your trusted home network. Check the current **IP address & Port**. The port may change after Wireless debugging restarts.
+2. Run **Connection & diagnostics → ADB check** on the Eddie TV card. If the IP changed or the check fails, open **Configure** on the existing room. Match the current IP. A saved room can still appear when discovery misses it. Use manual entry for a new address if needed.
+3. If **EddieTV@HomeAssistant** is still paired, retry with the current connect port and leave both temporary fields blank. Keep the existing room and physical remote. If Eddie is missing from the Android paired devices list, use a new pairing code. A serial mismatch requires checking which box you selected.
+4. Once Eddie verifies the box, check the selected ESP32 and remote suffix before confirming. If the Bluetooth read fails, check the box’s Bluetooth and paired remote. A programmed node retains its assignment when ADB is offline.
 
 ## Check operation
 
@@ -40,6 +47,6 @@ Turn off direct ADB in the room settings to keep the remote and BLE wake without
 
 ## Validation
 
-Tested locally using Home Assistant Core 2026.12.3 and Python 3.14 with simulated devices, mocked MQTT and enrollment, plus Chromium and a real TLS 1.3 client against a loopback ADB fixture. This build needs its first physical Xiaomi pairing and live LAN test. Home Assistant installs the experimental adb-shell-wifi Wi-Fi extra at 0.5.0. The companion APK is at the archive root. No Python wheels or private keys are bundled.
+Tested locally using Home Assistant Core 2026.12.3 and Python 3.14 with simulated devices, mocked MQTT and enrollment, plus Chromium and a real TLS 1.3 client against a loopback ADB fixture. This build needs its first physical Xiaomi pairing and live LAN test. Home Assistant installs the experimental adb-shell-wifi Wi-Fi extra at 0.5.0. The signed Android app is distributed separately. No Python wheels or private keys are bundled.
 
 Tests live in **tests/**. From there run **python core.py**, **python transport.py**, **python accessibility.py**, **python loopback.py** and **CHROME=/path/to/chromium python browser.py** with the Home Assistant, frontend, MQTT, ADB Wi-Fi, PyYAML, Playwright and OpenSSL dependencies available. The YAML under tests supplies synthetic card inputs for legacy regression tests. Use the root card YAML for installation.

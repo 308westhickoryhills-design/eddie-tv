@@ -1,6 +1,6 @@
 # Android 0.11.2 · TV shortcut recovery
 
-HA 0.12.1 works with Android 0.11.1 and 0.11.2. Keep it installed as your launcher. For independent builds, see [development](development.md). Android requires the original signing key for an in-place update. Never uninstall an active launcher without first restoring and verifying a working alternative.
+HA 0.12.2 works with Android 0.11.1 and 0.11.2. Keep it installed as your launcher. For independent builds, see [development](development.md). Android requires the original signing key for an in-place update. Never uninstall an active launcher without first restoring and verifying a working alternative.
 
 1. Complete [Home Assistant setup](Home-Assistant.md) for direct control.
 2. Check MQTT setup on the Xiaomi and configure the broker locally.
@@ -15,7 +15,7 @@ If the countdown expires, check **Last control** in the dashboard. If Android li
 
 ## Review restricted settings
 
-If the Xiaomi has no **Allow restricted settings** menu and the shortcut turns off immediately, update the Home Assistant integration to 0.12.1 and restart Home Assistant. Leave the box awake. This action is for an administrator of the paired box who trusts the installed agent.
+If the Xiaomi has no **Allow restricted settings** menu and the shortcut turns off immediately, update the Home Assistant integration to 0.12.1 or later and restart Home Assistant. Leave the box awake. This action is for an administrator of the paired box who trusts the installed agent.
 
 1. In **Developer Tools → Actions**, select **Eddie TV: Review shortcut access** (`eddie_tv.shortcut_access`). Select the room's **Connection** sensor. Run **Inspect** with confirmation off. Read the result in the action response or the dashboard's **Last control** field.
 2. For **allow**, go straight to Android Accessibility. For **deny** or **ignore** on a verified Eddie build, decide whether to change the restriction. **Allow** changes the Android restricted-settings policy for the entire Eddie TV Agent package on user 0. It persists until changed or reset. It does not enable the accessibility service. If you choose to proceed, select **Allow**, turn on **Confirm change** and perform the action once. Wait for a verified result.

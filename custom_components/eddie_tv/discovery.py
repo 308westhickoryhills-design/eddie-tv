@@ -83,11 +83,14 @@ def verify(live, staged, host, port, wake):
         record = staged if staged else json.loads(live.read_text())
         if not staged and not record.get("serial"):
             raise link.Refused("need_pair")
+        if record.get("host") != host:
+            record = record.copy()
+            record.pop("port", None)
         link.store(path, {**record, "host": host})
         current, result = link.operate(
             path,
             port,
-            port,
+            record.get("port"),
             "bluetooth" if wake else "check",
             time.monotonic() + 16,
             True,

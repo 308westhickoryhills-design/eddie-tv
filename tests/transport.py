@@ -1,10 +1,10 @@
 """No network required. Model the Xiaomi, wireless port changes and approvals."""
 
-from pathlib import Path
-from types import SimpleNamespace as Obj
+import sys
 import tempfile
 import time
-import sys
+from pathlib import Path
+from types import SimpleNamespace as Obj
 from unittest.mock import patch
 
 sys.path.insert(
@@ -35,6 +35,8 @@ def check():
                 commands.append(cmd)
                 if cmd == link.IDENTIFY:
                     return ident
+                if "bluetooth_manager" in cmd:
+                    raise TimeoutError()
                 if cmd.startswith("content query"):
                     return "Row: 0 verdict=" + token
                 if cmd == "svc power reboot":
@@ -89,19 +91,26 @@ def check():
             token = "ETV_RESTART_ONCE"
             assert "unknown" in go("claim")[1]
             assert commands.count("svc power reboot") == 1
+            try:
+                go("bluetooth")
+            except link.Refused as exc:
+                assert exc.reason == "bluetooth_failed"
+            else:
+                raise AssertionError("Bluetooth timeout missed")
             total = len(commands)
-            for ident in (
-                "MiTV-AFMU0\ntwilight\n10\nunit-one",
-                "MiTV-AFMU0\ntwilight\n0\nunit-two",
-                "wrong\ntwilight\n0\nunit-one",
+            for ident, reason in (
+                ("MiTV-AFMU0\ntwilight\n10\nunit-one", "user_mismatch"),
+                ("MiTV-AFMU0\ntwilight\n0\nunit-two", "serial_mismatch"),
+                ("wrong\ntwilight\n0\nunit-one", "model_mismatch"),
+                ("MiTV-AFMU0\ntwilight\n0", "identity_read"),
             ):
                 try:
                     go("restart")
-                except link.Refused:
-                    pass
+                except link.Refused as exc:
+                    assert exc.reason == reason
                 else:
                     raise AssertionError("wrong identity accepted")
-            assert commands[total:] == [link.IDENTIFY] * 3
+            assert commands[total:] == [link.IDENTIFY] * 4
             assert len(closes) == ports.count(41234)
         print(
             "Pair form key generation, changing ports, identity, grants, all 12 app operations, no replay and socket close passed"

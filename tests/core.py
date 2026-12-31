@@ -311,12 +311,14 @@ async def main():
 
             h.services.async_register("text", "set_value", save_target)
 
+            real_operate = link.operate
+
             def fake_pair(path, port, pin, host):
                 assert host == "10.0.0.44"
                 assert port == 39879 and pin == "012345"
                 path.parent.mkdir(exist_ok=True)
                 path.write_text(
-                    '{"key":"fixture","serial":"sample","host":"10.0.0.44"}'
+                    '{"key":"fixture","serial":"sample","host":"10.0.0.44","port":41234}'
                 )
 
             with (
@@ -477,6 +479,78 @@ async def main():
                 assert (
                     actions[-1] == "check" and attr("direct")["status"] == "online"
                 ), actions
+                # Reconfigure after an ESP upgrade with no new PIN or mDNS record.
+                # A failed probe must keep both the live key and the target intact.
+                live = controller.keyfile(h, e)
+                original = await h.async_add_executor_job(live.read_bytes)
+                attempts = []
+
+                def offline(port, key, host):
+                    attempts.append(port)
+                    raise TimeoutError
+
+                def online(port, key, host):
+                    attempts.append(port)
+                    if port != 41234:
+                        raise TimeoutError
+                    assert host == box and key == b"fixture"
+
+                    def shell(command, **kwargs):
+                        if command == link.IDENTIFY:
+                            return "MiTV-AFMU0\ntwilight\n0\nsample"
+                        assert "bluetooth_manager" in command
+                        return "10:00:00:00:00:11\nBonded devices:\nC0:00:00:00:00:02 [ LE ] Xiaomi RC"
+
+                    return SimpleNamespace(shell=shell, close=lambda: None)
+
+                with (
+                    patch.object(link, "operate", real_operate),
+                    patch.object(
+                        link, "enroll", side_effect=AssertionError("unexpected pairing")
+                    ),
+                    patch.object(discovery, "discover", return_value={}),
+                    patch.object(link, "discover_connect_services", return_value=[]),
+                ):
+
+                    async def saved_room():
+                        options = await h.config_entries.options.async_init(e.entry_id)
+                        select = await configure(
+                            options,
+                            dict(
+                                remote=remote,
+                                wake_button=wake,
+                                auto_launch=True,
+                                native_adb=True,
+                            ),
+                        )
+                        return await configure(
+                            select, dict(box=box, configure_wake=True)
+                        )
+
+                    with patch.object(link, "connect", offline):
+                        retry = await saved_room()
+                        assert retry["errors"] == {"base": "connect_failed"}, retry
+                        assert attempts == [41234], attempts
+                    with patch.object(link, "connect", online):
+                        confirmed = await configure(retry, dict(connect_port=42000))
+                        assert confirmed["step_id"] == "confirm", confirmed
+                        assert attempts == [41234, 42000, 41234], attempts
+                        assert (
+                            await h.async_add_executor_job(live.read_bytes) == original
+                        )
+                        h.config_entries.options.async_abort(confirmed["flow_id"])
+                        confirmed = await saved_room()
+                        assert confirmed["step_id"] == "confirm", confirmed
+                        assert attempts[-1] == 41234
+                        assert len(written) == 1
+                        saved = await configure(confirmed, {})
+                        assert saved["type"] == "create_entry" and len(written) == 1, (
+                            saved
+                        )
+                        await h.async_block_till_done()
+                print(
+                    "Saved room, offline retry, last port fallback and unchanged ESP target passed"
+                )
                 await h.config_entries.async_remove(e.entry_id)
                 await h.async_block_till_done()
                 assert not subscribed
