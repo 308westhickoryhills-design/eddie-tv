@@ -1,5 +1,5 @@
-// Eddie TV • Home Assistant card 0.13.0 • MIT
-// Direct control uses agent 0.10.0. Does not replace the legacy custom element.
+// Eddie TV • Home Assistant card 0.13.1 • MIT
+// Direct control shares the paired room with the Agent.
 (() => {
 'use strict';
 const tag='eddie-tv-room';
@@ -88,6 +88,14 @@ summary{padding:14px 2px 2px;cursor:pointer;color:var(--muted);font-size:13px}
 summary small{float:right}
 dl{font-size:13px;margin:12px 0;display:grid;grid-template-columns:1fr 1fr;gap:7px}
 dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+#shortcutPanel{padding:10px 0 12px;border-top:1px solid var(--edge)}
+#shortcutPanel p{margin:5px 0 9px;line-height:1.35;color:var(--muted);font-size:12px}
+#shortcutPanel strong{font-size:14px}
+#shortcutPanel div{display:flex;flex-wrap:wrap;gap:6px}
+#shortcutPanel button{flex:1 1 96px;font-size:13px}
+#shortcutPanel #remember{color:var(--mint)}
+#shortcutPanel output{display:block;line-height:1.45;font-size:13px;overflow-wrap:anywhere}
+#shortcutPanel output:not(:empty){margin-top:8px}
 #tools{display:flex;flex-wrap:wrap;gap:6px} #tools button{flex:1;font-size:13px}
 #restart,#yes{color:#ffb49a;border-color:#85534a}
 #confirm{padding:10px;margin-top:8px;border:1px solid #85534a;border-radius:12px}
@@ -129,8 +137,15 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
 <div class="row" id="media"></div><div class="row" id="volume"></div>
 <form><input aria-label="Text for TV" placeholder="Type in a TV search field" autocomplete="off"><button id="send" type="submit">Send</button></form>
 <div id="apps"></div>
-<details><summary>Connection &amp; diagnostics <small>v0.13.0</small></summary>
-<div id="journal"></div><dl></dl><div id="tools"></div>
+<details><summary>Connection &amp; diagnostics <small>v0.13.1</small></summary>
+<div id="journal"></div><dl></dl>
+<section id="shortcutPanel" hidden>
+<strong>TV shortcut access</strong>
+<p id="approvalState"></p>
+<div><button id="inspectAccess">Check access</button><button id="remember">Allow &amp; remember</button><button id="forget">Stop remembering</button></div>
+<output id="accessResult" aria-live="polite"></output>
+</section>
+<div id="tools"></div>
 <div id="confirm" hidden>Restart this TV box now? Playback will stop.<div><button id="cancel">Cancel</button><button id="yes">Restart now</button></div></div>
 <pre id="history" hidden></pre><pre id="result" hidden></pre></details>
 </main>
@@ -175,6 +190,9 @@ class EddieRemote extends HTMLElement {
     this.make('ADB check','',()=>this.diagnostics(),'check'),
     this.make('Reboot box','',()=>this.confirm(true),'restart'));
   if(cfg.adb_provider==='eddie_tv')this.$('#tools').append(this.make('Install Agent 0.13.0','',()=>this.installAgent(),'agent'));
+  this.$('#inspectAccess').onclick=()=>this.shortcutAccess('inspect');
+  this.$('#remember').onclick=()=>this.shortcutAccess('remember');
+  this.$('#forget').onclick=()=>this.shortcutAccess('forget');
   this.$('#cancel').onclick=()=>this.confirm(false);
   this.$('#yes').onclick=()=>this.reboot();
   this.$('details').ontoggle=()=>{if(!this.$('details').open)this.confirm(false);this.update()};
@@ -344,6 +362,20 @@ class EddieRemote extends HTMLElement {
    }
   }
  }
+ async shortcutAccess(mode){
+  if(this.accessBusy||!this.direct||!this.h.user?.is_admin||!this.c.room_sensor)return;
+  if(mode!=='forget'&&(!this.on||this.info.status!=='online'))return;
+  const room=this.c.name||'this room';
+  if(mode==='remember'&&!window.confirm('Allow restricted settings for the entire Eddie TV Agent on '+room+'? This allows sensitive permissions such as Accessibility. Home Assistant will remember approval for newer verified Eddie builds with a fresh TV repair request. You can stop remembering at any time.'))return;
+  if(mode==='forget'&&!window.confirm('Stop remembering approval for '+room+'? Existing permissions stay unchanged.'))return;
+  const out=this.$('#accessResult');
+  this.accessBusy=true;out.textContent='Checking shortcut access…';this.update();
+  try{
+   const r=await this.h.callWS({type:'call_service',domain:'eddie_tv',service:'shortcut_access',service_data:{entity_id:this.c.room_sensor,mode,confirm:mode!=='inspect'},return_response:true});
+   out.textContent=r.response?.result||'Check Last control for the result.';
+  }catch(e){out.textContent=e.message||'Could not verify shortcut access. Run Check access.'}
+  finally{this.accessBusy=false;this.update()}
+ }
  async installAgent(){
   if(this.installing||!this.on||!this.h.user?.is_admin||!window.confirm('Install the signed Eddie TV Agent 0.13.0 in '+this.c.name+'? The launcher may restart.'))return;
   const box=this.$('#result');this.installing=true;box.hidden=false;box.textContent='Transferring and checking Agent…';
@@ -443,6 +475,22 @@ class EddieRemote extends HTMLElement {
   ];
   if(this.direct){
    const d=this.info;
+   const panel=this.$('#shortcutPanel');
+   panel.hidden=!this.h.user?.is_admin||!this.c.room_sensor;
+   if(!panel.hidden){
+    const enabled=d.shortcut_updates===true;
+    const active=this.on&&d.status==='online';
+    const busy=!!(this.phase||this.accessBusy||this.installing||this.checking);
+    const description=d.shortcut_updates===undefined?'Update the Eddie TV integration to 0.13.1 and restart Home Assistant.':
+     (enabled?'Remembered for verified Eddie updates. On the TV, enable Restore after updates.':'Allow once here, then turn on Eddie TV shortcut in Accessibility and Restore after updates in Home & remote.');
+    const label=this.$('#approvalState');
+    const hint=description+(active?'':' Wake the TV and check ADB.');
+    if(label.textContent!==hint)label.textContent=hint;
+    this.$('#inspectAccess').disabled=busy||!active;
+    this.$('#remember').disabled=busy||!active||d.shortcut_updates===undefined;
+    this.$('#forget').hidden=!enabled;
+    this.$('#forget').disabled=busy;
+   }
    const install=this.$('#agent');
    if(install){
     install.hidden=!this.h.user?.is_admin||states[map['Agent version']]?.state==='0.13.0';

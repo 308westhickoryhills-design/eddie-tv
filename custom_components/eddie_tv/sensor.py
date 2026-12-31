@@ -43,7 +43,7 @@ class Room(RestoreSensor):
             name="Eddie TV " + self.room,
             manufacturer="Eddie TV",
             model="Room controller",
-            sw_version="0.13.0",
+            sw_version="0.13.1",
         )
         self.health = {}
         self.issue = None
@@ -152,7 +152,7 @@ class Room(RestoreSensor):
             ):
                 issue = "MQTT uptime offline. Check the Agent and broker."
             elif health.get("Shortcut service") == "Disconnected":
-                issue = "Remote shortcuts disconnected. Check Accessibility on the TV."
+                issue = "Remote shortcuts disconnected. Check TV shortcut access on the Eddie TV card, then Accessibility on the TV."
         if issue != self.issue:
             self.since = now
             self.issue = issue

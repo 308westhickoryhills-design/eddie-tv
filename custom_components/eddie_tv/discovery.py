@@ -161,4 +161,16 @@ async def assign(hass, button, target_id, tv, remote):
 
 def persist(path, record):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # A reconfiguration can wait on the confirmation screen while consent changes.
+    # Do not roll back a newer approval, a consumed update or an opt-out.
+    if path.exists():
+        live = json.loads(path.read_text())
+        if live.get("key") == record.get("key") and live.get("serial") == record.get(
+            "serial"
+        ):
+            record = record.copy()
+            for field in ("shortcut_updates", "shortcut_previous"):
+                record.pop(field, None)
+                if field in live:
+                    record[field] = live[field]
     link.store(path, record)

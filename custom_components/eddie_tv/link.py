@@ -161,7 +161,7 @@ SET_LIST = "settings --user 0 put secure enabled_accessibility_services "
 COMPONENT = re.compile(r"[a-zA-Z_][a-zA-Z0-9_.]*/[.]?[a-zA-Z_][a-zA-Z0-9_.$]*")
 
 
-# A separate, explicit HA admin action. MQTT and Repair once cannot invoke this.
+# Only pinned builds qualify. The administrator opts in separately per pairing.
 AGENT_DIGEST = "da08ebde7fcd72fe1ea35cbcd1c761f86d5a7b82dda890be13db13c45533e4d1"
 APK_VERSIONS = {
     AGENT_DIGEST: "0.13.0",
@@ -188,8 +188,43 @@ def policy_mode(output):
     return hit[1] if hit else "unknown"
 
 
+def shortcut_updates(path):
+    """Expose the opt-in flag only. Never expose pairing material to HA states."""
+    try:
+        record = json.loads(path.read_text())
+        return bool(
+            record.get("serial") and record.get("shortcut_updates") in APK_VERSIONS
+        )
+    except (OSError, TypeError, ValueError, AttributeError):
+        return False
+
+
+def forget_updates(path):
+    record = json.loads(path.read_text())
+    record.pop("shortcut_updates", None)
+    store(path, record)
+    return "Update approval off · current Android permissions unchanged"
+
+
+def newer_agent(client, record):
+    """Only a strict version increase from a verified baseline counts."""
+    previous = APK_VERSIONS.get(record.get("shortcut_updates"))
+    if not previous:
+        return None
+    parts = run(client, APK_DIGEST).split()
+    if not parts or parts[0] not in APK_VERSIONS:
+        return None
+    version = APK_VERSIONS[parts[0]]
+    if tuple(map(int, version.split("."))) > tuple(map(int, previous.split("."))):
+        return parts[0]
+    return None
+
+
 def shortcut_access(client, action, expires, path, record):
     """Review the package-specific gate. Never grant accessibility here."""
+    if action == "shortcut_restore" and "shortcut_updates" in record:
+        record.pop("shortcut_updates")
+        store(path, record)
     mode = policy_mode(run(client, CHECK_POLICY))
     digest = run(client, APK_DIGEST).split()
     version = APK_VERSIONS.get(digest[0] if digest else "")
@@ -200,8 +235,9 @@ def shortcut_access(client, action, expires, path, record):
     previous = record.get("shortcut_previous")
     if action == "shortcut_inspect":
         return f"Eddie {version} · Restricted settings: {mode} · Saved prior mode: {previous or 'none'}"
-    if action == "shortcut_allow":
-        if mode == "allow":
+    remember = action == "shortcut_remember"
+    if action == "shortcut_allow" or remember:
+        if mode == "allow" and not remember:
             return "Already allowed · Enable Eddie TV shortcut in Accessibility"
         desired = "allow"
     elif action == "shortcut_restore":
@@ -218,8 +254,13 @@ def shortcut_access(client, action, expires, path, record):
     ):
         return "Review expired or device changed · No change"
     if desired == "allow":
-        record["shortcut_previous"] = mode
-        store(path, record)
+        if mode != "allow":
+            record["shortcut_previous"] = mode
+            store(path, record)
+        if remember and mode == "allow":
+            record["shortcut_updates"] = digest[0]
+            store(path, record)
+            return "Update approval on · enable Restore after updates on the TV"
     if time.monotonic() >= expires:
         return "Review expired · No change"
     try:
@@ -230,6 +271,10 @@ def shortcut_access(client, action, expires, path, record):
     if after != desired or reply:
         return f"Android reports {after} · Change unconfirmed. Run Inspect."
     if desired == "allow":
+        if remember:
+            record["shortcut_updates"] = digest[0]
+            store(path, record)
+            return "Update approval on · enable Eddie TV shortcut in Accessibility, then Restore after updates"
         return f"Eddie {version} allowed · Enable Eddie TV shortcut in Accessibility"
     record.pop("shortcut_previous", None)
     store(path, record)
@@ -248,30 +293,60 @@ def services(raw):
     return parts
 
 
-def ensure_accessibility(client, expires):
-    """Only Eddie can grant one restoration, and only Android can confirm binding."""
+def ensure_accessibility(client, expires, path=None, record=None):
+    """Require a fresh one-use TV grant even with approval for newer builds."""
     current = run(client, GET_LIST)
     before = services(current)
     if before is None:
         return "Cannot read Accessibility safely"
-    if SHORT in before or SHORTCUT in before:
+    listed = SHORT in before or SHORTCUT in before
+    policy = policy_mode(run(client, CHECK_POLICY))
+    if policy == "unknown":
+        return "Could not verify Android approval · inspect shortcut access on the card"
+    upgrade = newer_agent(client, record) if path and record else None
+    if policy != "allow" and not upgrade:
+        run(client, CLAIM_SHORTCUT + "_policy")
+        return f"Restricted settings: {policy} · review shortcut access on the card"
+    if listed and policy == "allow":
         run(client, CLAIM_SHORTCUT + "_listed")
         return "Listed · check Remote shortcuts for connection"
-    policy = policy_mode(run(client, CHECK_POLICY))
-    if policy != "allow":
-        if policy == "unknown":
-            return "Could not verify Android approval · Run shortcut access Inspect"
-        run(client, CLAIM_SHORTCUT + "_policy")
-        return f"Restricted settings: {policy} · Review Eddie TV shortcut access"
     if time.monotonic() >= expires:
         return "Shortcut request expired"
     if run(client, CLAIM_SHORTCUT) != "Row: 0 verdict=ETV_SHORTCUT_ONCE":
         return "Choose Repair once on the Xiaomi"
+    if upgrade:
+        if (
+            run(client, "am get-current-user") != "0"
+            or run(client, GET_LIST) != current
+            or newer_agent(client, record) != upgrade
+            or policy_mode(run(client, CHECK_POLICY)) != policy
+            or time.monotonic() >= expires
+        ):
+            return "Update changed or expired · check shortcut access on the card"
+        # Consume eligibility before touching Android. Never replay an ambiguous write.
+        record["shortcut_updates"] = upgrade
+        if policy != "allow":
+            record.setdefault("shortcut_previous", policy)
+        store(path, record)
+        if policy != "allow":
+            if time.monotonic() >= expires:
+                return "Shortcut request expired"
+            try:
+                reply = run(client, POLICY_COMMANDS["allow"])
+                after_policy = policy_mode(run(client, CHECK_POLICY))
+            except Exception:  # noqa: BLE001 - the change may already have succeeded
+                return "Approval unconfirmed · inspect shortcut access on the card"
+            if reply or after_policy != "allow":
+                return "Android did not confirm approval · inspect shortcut access on the card"
+            if listed:
+                return "Approval restored · check Remote shortcuts for connection"
     # Check the foreground user and existing list again just before the one write.
     # Reject unexpected formatting and preserve existing service names and order.
     if (
         run(client, "am get-current-user") != "0"
         or run(client, GET_LIST) != current
+        or policy_mode(run(client, CHECK_POLICY)) != "allow"
+        or (upgrade and run(client, APK_DIGEST).split()[:1] != [upgrade])
         or time.monotonic() >= expires
     ):
         return "Settings changed · check the TV"
@@ -423,7 +498,12 @@ def operate(path, last, fallback, action, expires, verify=False):
             if record.get("port") != port or not record.get("serial"):
                 record.update(serial=identity[3], port=port)
                 store(path, record)
-            if action in ("shortcut_inspect", "shortcut_allow", "shortcut_restore"):
+            if action in (
+                "shortcut_inspect",
+                "shortcut_allow",
+                "shortcut_restore",
+                "shortcut_remember",
+            ):
                 return port, shortcut_access(client, action, expires, path, record)
             if action == "install_agent":
                 return port, install_agent(client, expires, path.parents[2])
@@ -445,7 +525,7 @@ def operate(path, last, fallback, action, expires, verify=False):
             if action == "check":
                 return port, "Verified Xiaomi · user 0"
             if action == "ensure_accessibility":
-                return port, ensure_accessibility(client, expires)
+                return port, ensure_accessibility(client, expires, path, record)
             command = approved(client, action, expires)
             if command == "test":
                 return port, "TV approval test passed"

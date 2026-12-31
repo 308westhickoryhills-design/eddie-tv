@@ -500,6 +500,45 @@ async def main():
                     else:
                         assert actor is ctx and ok
                 assert actions.count("install_agent") == 1
+                import time
+                from unittest.mock import AsyncMock
+
+                with patch.object(unit, "execute", new_callable=AsyncMock) as send:
+                    unit.busy = True
+                    await unit.request("ensure_accessibility", time.monotonic() + 0.025)
+                    send.assert_not_awaited()
+                    until = time.monotonic() + 2
+                    pending = asyncio.create_task(
+                        unit.request("ensure_accessibility", until)
+                    )
+                    await asyncio.sleep(0.02)
+                    send.assert_not_awaited()
+                    await unit.request("ensure_accessibility", until)
+                    unit.busy = False
+                    await pending
+                    send.assert_awaited_once_with("ensure_accessibility", until)
+                print(
+                    "Grant waits for active installer, expires on time and ignores duplicates"
+                )
+                for mode in ("remember", "forget"):
+                    for actor, confirmed in [
+                        (None, True),
+                        (ctx, False),
+                        (core.Context(user_id=admin.id, parent_id="other"), True),
+                    ]:
+                        try:
+                            await review(actor, mode=mode, confirm=confirmed)
+                        except HomeAssistantError:
+                            pass
+                        else:
+                            raise AssertionError("unconfirmed shortcut preference")
+                await review(ctx, mode="remember", confirm=True)
+                assert actions[-1] == "shortcut_remember"
+                stopped = await review(ctx, mode="forget", confirm=True)
+                assert (
+                    "off" in stopped["result"]
+                    and not attr("direct")["shortcut_updates"]
+                )
                 await review(ctx, mode="allow", confirm=True)
                 await review(ctx, mode="restore", confirm=True)
                 assert actions[-2:] == ["shortcut_allow", "shortcut_restore"]

@@ -63,6 +63,10 @@ shortcut_access:
               label: Inspect
             - value: allow
               label: Allow
+            - value: remember
+              label: Allow and remember for verified updates
+            - value: forget
+              label: Stop update approval
             - value: restore
               label: Restore prior restriction
     confirm:

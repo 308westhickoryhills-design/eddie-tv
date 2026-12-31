@@ -1,15 +1,21 @@
-# Android 0.11.2 · TV shortcut recovery
+# TV shortcut recovery
 
-[Version 0.13.0 and multi-room setup](rooms.md) covers the current update. HA 0.12.2 works with Android 0.11.1 and 0.11.2. Keep it installed as your launcher. For independent builds, see [development](development.md). Android requires the original signing key for an in-place update. Never uninstall an active launcher without first restoring and verifying a working alternative.
+## Remember approval on the room card
 
-1. Complete [Home Assistant setup](Home-Assistant.md) for direct control.
-2. Check MQTT setup on the Xiaomi and configure the broker locally.
-3. On the TV go to **Cog → Home & remote**. Check for **Service connected**. If disconnected, select **Check TV shortcut**. Once connected, select **Restore after updates → Allow after updates** to authorize one automatic repair request after each future version increase. This setting starts off. Disable it before intentionally switching off the shortcut in Android.
-4. Test with the physical TV button. Expect TiviMate. Press Home to return to Eddie TV.
+Home Assistant integration 0.13.1 works with the existing 0.13.0 Android Agent. Update the integration first, restart Home Assistant and refresh the card. No Agent reinstall or ESP32 flash is required. Leave the active launcher installed.
+
+1. Wake the box. Check that the card shows ADB online and MQTT subscribed. Use your Home Assistant administrator account.
+2. Open **Connection & diagnostics → TV shortcut access** on that room's card. **Check access** reads the installed version and Android restriction. **Allow & remember** asks for confirmation, allows restricted settings for the entire verified Eddie TV Agent package on user 0, and remembers that build for this pairing. This step is optional and only appropriate if you trust the Agent. The policy can affect access to sensitive Android features. The shortcut service handles remote key events.
+3. On the box, turn on **Accessibility → Eddie TV shortcut** if needed. In **Cog → Home & remote**, verify **Service connected**, then turn on **Restore after updates**. This separate option lets the TV request a repair after an Agent upgrade. Press the physical TV button to check TiviMate.
+4. For later Agent upgrades, install the matching integration first so it recognizes the new APK. Leave Eddie Home in focus with MQTT and direct ADB online for about 30 seconds. The Agent waits about 12 seconds before requesting repair. If a request expires, use **Check TV shortcut → Repair once** on the TV. Check **Last control** and **Remote shortcuts** on the room card.
+
+The integration only reapplies the package approval for a strictly newer build whose SHA-256 it recognizes, after verifying the paired box, current user, restriction and a fresh one-use TV grant. It consumes eligibility before the first Android write. An MQTT message alone cannot change approval. An OS-only update, a reboot, a same-version reinstall or an unknown APK cannot automatically renew approval. If Android resets it on the same build, use the card again.
+
+**Stop remembering** removes future approval for this pairing, even with the box asleep. Existing Android permissions stay unchanged. To turn off automatic service repair too, disable **Restore after updates** on the TV before manually disabling the shortcut. Replacing the pairing requires a new opt-in. See the optional administrator action below for returning to a saved earlier restriction.
 
 ## Check a repair
 
-In 0.11.2 stay on **Home & remote** after selecting **Check TV shortcut → Repair once**. A countdown runs for up to 20 seconds. **HA responded** means the controller retrieved the one-time approval. **Service connected** confirms the TV shortcut service is running. The Android app asks MQTT to refresh on connection and disconnection.
+Stay on **Home & remote** after selecting **Check TV shortcut → Repair once**. A countdown runs for up to 20 seconds. **HA responded** means the controller retrieved the one-time approval. **Service connected** confirms the TV shortcut service is running. The Android app asks MQTT to refresh on connection and disconnection.
 
 If the countdown expires, check **Last control** in the dashboard. If Android lists the service but it stays disconnected, open **Accessibility**, toggle only **Eddie TV shortcut** off and back on and check for **Service connected**. If Home Assistant cannot confirm Android approval, the active repair screen offers **App info** for Eddie TV Agent. Look for **More → Allow restricted settings** if available and review the request. Return to Accessibility and enable Eddie TV shortcut. The app cannot grant the permission itself. Keep native Home enabled throughout. Once connected, test the physical TV button and enable automatic restore if desired.
 
@@ -20,7 +26,7 @@ If the Xiaomi has no **Allow restricted settings** menu and the shortcut turns o
 1. In **Developer Tools → Actions**, select **Eddie TV: Review shortcut access** (`eddie_tv.shortcut_access`). Select the room's **Connection** sensor. Run **Inspect** with confirmation off. Read the result in the action response or the dashboard's **Last control** field.
 2. For **allow**, go straight to Android Accessibility. For **deny** or **ignore** on a verified Eddie build, decide whether to change the restriction. **Allow** changes the Android restricted-settings policy for the entire Eddie TV Agent package on user 0. It persists until changed or reset. It does not enable the accessibility service. If you choose to proceed, select **Allow**, turn on **Confirm change** and perform the action once. Wait for a verified result.
 3. On the Xiaomi, open **Accessibility → Eddie TV shortcut**. Review the permission to receive remote key events. If you consent, turn it on. Check for **Service connected** in Home & remote. Test the physical TV button. On Android 0.11.1 use **Refresh MQTT** to update the card.
-4. For an unknown result, an unrecognized APK or an unconfirmed change, stop and check the result before retrying. No approval changes are made on startup or via MQTT. The supported APK hashes are in [VERIFY.md](VERIFY.md).
+4. For an unknown result, an unrecognized APK or an unconfirmed change, stop and check the result before retrying. The card can remember approval for future verified upgrades as described above. The supported APK hashes are in [VERIFY.md](VERIFY.md).
 5. To undo, turn off **Restore after updates** and the shortcut on the TV first. Choose **Restore prior restriction** with confirmation on in Home Assistant. This uses the restriction saved with this pairing. Removing or replacing the pairing may remove that record.
 
 ## What the TV tells you
@@ -34,12 +40,14 @@ When the shortcut is disconnected, a warning appears below Media Room after abou
 
 ## Command and scope
 
-The TV publishes a fixed request on eddie_tv/media_room/shortcut_request. The controller verifies the paired Media Room Xiaomi and foreground user 0, checks the existing list and Android policy, and requires a fresh single-use grant from the app before writing. It adds only home.eddie.tv.pilot/.Shortcut, preserves the other entries and reads the list again. It stops if the list changes before the final check. The MQTT repair path never changes restricted-settings authorization or toggles the global accessibility switch. The Android service connection is the final confirmation. Remote shortcuts on the HA dashboard follow the existing MQTT diagnostic updates, which can lag by a minute.
+Agent 0.13.0 publishes a fixed request on `eddie_tv/<id>/shortcut_request`. The controller verifies the paired Xiaomi for that room and foreground user 0, checks the existing list and Android policy, and requires a fresh single-use grant from the app before writing. It adds only home.eddie.tv.pilot/.Shortcut, preserves the other entries and reads the list again. It stops if the list changes before the final check. The repair never toggles the global accessibility switch. Only the verified upgrade case described above can renew restricted-settings approval automatically. The Android service connection is the final confirmation. Remote shortcuts on the HA dashboard follow the existing MQTT diagnostic updates, which can lag by a minute.
 
-The normal UI sends the command automatically. An HA administrator can also inspect the setting with Developer Tools → Actions in YAML mode. Without a live TV approval this cannot enable a service.
+The room card supplies the correct Connection sensor automatically. For optional read-only inspection in Developer Tools, replace the example ID with the Connection sensor from the selected Eddie TV device.
 
 ```yaml
-action: eddie_tv.ensure_accessibility
+action: eddie_tv.shortcut_access
 data:
   entity_id: sensor.eddie_tv_media_room_connection
+  mode: inspect
+  confirm: false
 ```

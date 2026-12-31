@@ -67,11 +67,28 @@ def install(hass):
                 not call.context.user_id
                 or call.context.parent_id is not None
                 or call.data.get("confirm") is not True
-                or not unit.awake()
+                or (mode != "forget" and not unit.awake())
             ):
                 raise HomeAssistantError(
                     "Wake the Xiaomi and confirm this change directly as an administrator"
                 )
+            if mode == "forget":
+                if unit.busy or unit.closed:
+                    raise HomeAssistantError(
+                        "Eddie TV is busy. Retry when the current operation finishes."
+                    )
+                unit.busy = True
+                try:
+                    result = await hass.async_add_executor_job(
+                        link.forget_updates, unit.path
+                    )
+                    unit.update(shortcut_updates=False, last_action=result)
+                    if call.return_response:
+                        return {"result": result}
+                    return None
+                finally:
+                    unit.busy = False
+                    unit.schedule(2)
             action = "shortcut_" + mode
         result = await unit.execute(action)
         if call.service != "restart" and call.return_response:
@@ -89,7 +106,7 @@ def install(hass):
             fields[vol.Required("confirm")] = bool
         if name == "shortcut_access":
             fields[vol.Optional("mode", default="inspect")] = vol.In(
-                ["inspect", "allow", "restore"]
+                ["inspect", "allow", "restore", "remember", "forget"]
             )
             fields[vol.Optional("confirm", default=False)] = bool
         async_register_admin_service(
@@ -149,6 +166,9 @@ class Unit:
             self.sensor.async_write_ha_state()
 
     async def start(self):
+        self.info["shortcut_updates"] = await self.hass.async_add_executor_job(
+            link.shortcut_updates, self.path
+        )
         self.cleanups.append(
             async_track_state_change_event(
                 self.hass, [self.entry.options["remote"]], self.changed
@@ -205,7 +225,13 @@ class Unit:
             return
         self.pending = True
         try:
-            while self.checking and not self.closed and time.monotonic() < expires:
+            # The updated Agent may reconnect before the install action returns.
+            # Keep its original deadline and never replay a consumed grant.
+            while (
+                (self.checking or (action == "ensure_accessibility" and self.busy))
+                and not self.closed
+                and time.monotonic() < expires
+            ):
                 await asyncio.sleep(0.1)
             if not self.closed and time.monotonic() < expires:
                 await self.execute(action, expires)
@@ -255,6 +281,10 @@ class Unit:
                 action,
                 expires,
             )
+            if action.startswith("shortcut_"):
+                self.info["shortcut_updates"] = await self.hass.async_add_executor_job(
+                    link.shortcut_updates, self.path
+                )
             self.failures = 0
             self.update(
                 status="online" if self.awake() else "standby",

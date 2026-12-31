@@ -2,6 +2,8 @@
 
 Local launcher, dashboard remote and Bluetooth wake for the Xiaomi TV Box S (3rd Gen). Direct control currently recognizes **MiTV-AFMU0 / twilight** on Android user 0. Tested development target is Android 14.
 
+**Home Assistant 0.13.1** adds [TV shortcut access on the room card](docs/installation.md#remember-approval-on-the-room-card). Administrators can opt in once per pairing to renew approval after verified Eddie Agent upgrades. Keep Android Agent 0.13.0 and the existing ESP32 firmware.
+
 **0.13.0** adds room-specific MQTT requests, confirmed Agent installation, health notifications, wireless debugging status and ESP32 radio diagnostics. [Upgrade or add a second room](docs/rooms.md).
 
 **Home Assistant 0.12.2** reuses the saved box and last working port during ESP32 setup. If setup fails, Eddie now distinguishes an ADB connection problem from a box identity mismatch or a failed Bluetooth read. [Recover an existing room](docs/Home-Assistant.md#recover-an-existing-room).

@@ -186,7 +186,7 @@
         },
         "confirm": {
           "name": "Confirm change for Eddie TV Agent",
-          "description": "Only required for Allow or Restore. Review this app before allowing access to restricted settings."
+          "description": "Required for changes. Remember allows restricted settings for Eddie TV Agent now and once per verified newer build with TV approval. Stop update approval leaves current permissions unchanged."
         }
       }
     },

@@ -91,7 +91,7 @@ print(
     "PASS existing services, one-use restore, missing approval, blocked and expired requests, concurrent changes, readback, invalid output"
 )
 
-# Only a dedicated administrator action can change the single package gate.
+# The administrator reviews the package gate before opting in.
 
 
 class Review:
@@ -165,3 +165,104 @@ with tempfile.TemporaryDirectory() as folder:
 print(
     "PASS inspect, user, APK, deny/ignore, confirmation readback, restore, expiry and no replay"
 )
+
+
+class UpdatedBox(Box):
+    def __init__(self):
+        super().__init__()
+        self.digest = link.AGENT_DIGEST
+        self.policy = "ACCESS_RESTRICTED_SETTINGS: deny"
+        self.timeout = False
+        self.changed_apk = False
+        self.reads = 0
+
+    def shell(self, command, **kwargs):
+        if command == link.APK_DIGEST:
+            self.reads += 1
+            return (
+                "other" if self.changed_apk and self.reads > 1 else self.digest + "  -"
+            )
+        if command == link.POLICY_COMMANDS["allow"]:
+            self.log.append(command)
+            if self.timeout:
+                raise TimeoutError
+            self.policy = "ACCESS_RESTRICTED_SETTINGS: allow"
+            return ""
+        return super().shell(command, **kwargs)
+
+    def approvals(self):
+        return self.log.count(link.POLICY_COMMANDS["allow"])
+
+
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "box"
+    older = next(d for d, v in link.APK_VERSIONS.items() if v == "0.11.2")
+
+    def reset(digest=older):
+        link.store(path, dict(serial="fixture", shortcut_updates=digest))
+
+    def repair(box, seconds=14):
+        return link.ensure_accessibility(
+            box, time.monotonic() + seconds, path, json.loads(path.read_text())
+        )
+
+    for mode in ("deny", "allow"):
+        link.store(path, {"serial": "fixture"})
+        tv = UpdatedBox()
+        tv.policy = "ACCESS_RESTRICTED_SETTINGS: " + mode
+        tv.digest = older
+        assert not link.shortcut_updates(path)
+        assert "approval on" in review(tv, "remember")
+        assert tv.approvals() == int(mode == "deny") and link.shortcut_updates(path)
+        assert not tv.writes()
+        link.forget_updates(path)
+        assert not link.shortcut_updates(path)
+        tv = UpdatedBox()
+        assert "Restricted" in repair(tv) and not tv.approvals()
+
+    for field, value in [
+        ("digest", "alien"),
+        ("digest", older),
+        ("changed_apk", True),
+        ("changed", True),
+        ("user", "10"),
+        ("claim", "Row: 0 verdict=NO_APPROVAL"),
+        ("policy", "No operations."),
+    ]:
+        reset()
+        tv = UpdatedBox()
+        setattr(tv, field, value)
+        repair(tv)
+        assert not tv.approvals() and not tv.writes(), field
+    reset(link.AGENT_DIGEST)
+    tv = UpdatedBox()
+    tv.digest = older
+    assert "Restricted" in repair(tv) and not tv.approvals()
+    reset()
+    tv = UpdatedBox()
+    assert "expired" in repair(tv, -1) and not tv.approvals()
+    for mode in ("deny", "ignore", "allow"):
+        reset()
+        tv = UpdatedBox()
+        tv.policy = "ACCESS_RESTRICTED_SETTINGS: " + mode
+        assert "Restored" in repair(tv)
+        assert tv.approvals() == int(mode != "allow")
+        assert tv.value == tv.before + ":" + link.SHORTCUT
+        assert json.loads(path.read_text())["shortcut_updates"] == link.AGENT_DIGEST
+        same = UpdatedBox()
+        assert (
+            "Restricted" in repair(same) and not same.approvals() and not same.writes()
+        )
+    reset()
+    tv = UpdatedBox()
+    tv.timeout = True
+    assert "unconfirmed" in repair(tv) and tv.approvals() == 1 and not tv.writes()
+    same = UpdatedBox()
+    assert "Restricted" in repair(same) and not same.approvals()
+    reset()
+    tv = UpdatedBox()
+    tv.value = link.SHORT
+    assert "Approval restored" in repair(tv) and tv.approvals() == 1 and not tv.writes()
+    print(
+        "PASS room opt-in, strict upgrade, local grant, policy reset, opt-out, unknown and stale builds, races and replay"
+    )
