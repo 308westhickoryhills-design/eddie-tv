@@ -11,7 +11,7 @@ DOMAIN = "eddie_tv"
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SENSOR]
 PATH = "/eddie_tv_assets/room.js"
-URL = PATH + "?v=0141"
+URL = PATH + "?v=0142"
 
 
 async def async_setup(hass, config):
@@ -60,5 +60,7 @@ async def async_unload_entry(hass, entry):
 
 async def async_remove_entry(hass, entry):
     from .controller import keyfile
+    from .names import release
 
+    release(hass, entry)
     await hass.async_add_executor_job(keyfile(hass, entry).unlink, True)

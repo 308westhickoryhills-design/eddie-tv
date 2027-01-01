@@ -5,6 +5,7 @@ from datetime import timedelta
 from homeassistant.components import persistent_notification
 from homeassistant.components.sensor import RestoreSensor
 from homeassistant.core import callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import (
@@ -14,7 +15,7 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
-from . import DOMAIN, discovery
+from . import DOMAIN, discovery, names
 from .config_flow import FIELDS, source
 
 WINDOW = 90
@@ -43,7 +44,7 @@ class Room(RestoreSensor):
             name="Eddie TV " + self.room,
             manufacturer="Eddie TV",
             model="Room controller",
-            sw_version="0.14.1",
+            sw_version="0.14.2",
         )
         self.health = {}
         self.issue = None
@@ -77,6 +78,13 @@ class Room(RestoreSensor):
         self.async_on_remove(
             async_track_time_interval(self.hass, self.monitor, timedelta(seconds=30))
         )
+        for event_type in (
+            dr.EVENT_DEVICE_REGISTRY_UPDATED,
+            er.EVENT_ENTITY_REGISTRY_UPDATED,
+        ):
+            self.async_on_remove(
+                self.hass.bus.async_listen(event_type, self.names_changed)
+            )
         self.monitor(dt_util.utcnow())
         self.async_on_remove(self.dismiss_health)
 
@@ -88,7 +96,30 @@ class Room(RestoreSensor):
             )
 
     @callback
+    def names_changed(self, event):
+        data = event.data
+        if event.event_type == er.EVENT_ENTITY_REGISTRY_UPDATED:
+            if data.get("entity_id") not in (
+                self.cfg["remote"],
+                self.cfg.get("wake_button"),
+            ):
+                return
+        elif "name_by_user" not in data.get("changes", {}):
+            return
+        if self.sync_names():
+            self.async_write_ha_state()
+
+    @callback
+    def sync_names(self):
+        name = names.display_name(self.hass, self.entry, self.entity_id)
+        changed = name != self.room
+        self.room = name
+        names.sync_button(self.hass, self.entry, name)
+        return changed
+
+    @callback
     def monitor(self, now):
+        renamed = self.sync_names()
         registry = er.async_get(self.hass)
         health = {}
         for anchor, labels in (
@@ -133,10 +164,9 @@ class Room(RestoreSensor):
                         else ""
                     )
         issue = None
-        if self.cfg.get("wake_button") and self.value("wake_button") in (
-            "unavailable",
-            "missing",
-        ):
+        if self.cfg.get("wake_button") and self.value("wake_button") == "missing":
+            issue = "Wake button missing. Select the assigned ESPHome button in Eddie TV → Configure."
+        elif self.cfg.get("wake_button") and self.value("wake_button") == "unavailable":
             issue = "ESP32 offline. Check power and Wi-Fi."
         elif health.get("ESP32 assignment") in (
             "Unassigned",
@@ -183,7 +213,7 @@ class Room(RestoreSensor):
         health["Room health"] = issue or (
             "Monitoring" if self.value("remote") == "on" else "Standby or offline"
         )
-        if health != self.health:
+        if renamed or health != self.health:
             self.health = health
             self.async_write_ha_state()
 

@@ -259,6 +259,33 @@ async def main():
             )
             registry = er.async_get(h)
             registry.async_update_entity(wake, device_id=device.id)
+            devices = dr.async_get(h)
+            tv = devices.async_get_or_create(
+                config_entry_id=e.entry_id,
+                identifiers={("androidtv_remote", "test_tv")},
+                name="Theater TV",
+            )
+            registry.async_update_entity(remote, device_id=tv.id)
+            await h.async_block_till_done()
+            assert attr("room") == "Theater TV", attr("room")
+            assert registry.async_get(wake).name == "Wake Theater TV"
+            devices.async_update_device(tv.id, name_by_user="Media Room Projector")
+            await h.async_block_till_done()
+            assert attr("room") == "Media Room Projector", attr("room")
+            assert registry.async_get(wake).name == "Wake Media Room Projector"
+            registry.async_update_entity(wake, name="My custom button")
+            room_device = registry.async_get(rid).device_id
+            devices.async_update_device(room_device, name_by_user="Movie Room")
+            await h.async_block_till_done()
+            assert attr("room") == "Movie Room"
+            assert registry.async_get(wake).name == "My custom button"
+            registry.async_update_entity(wake, name=None)
+            await h.async_block_till_done()
+            assert registry.async_get(wake).name == "Wake Movie Room"
+            assert attr("bindings")["wake_button"] == wake
+            print(
+                "Room and wake names, custom override and stable IDs passed", flush=True
+            )
             target = registry.async_get_or_create(
                 "text",
                 "esphome",
@@ -656,6 +683,7 @@ async def main():
                 await h.config_entries.async_remove(e.entry_id)
                 await h.async_block_till_done()
                 assert not subscribed
+                assert registry.async_get(wake).name is None
                 assert not await h.async_add_executor_job(
                     controller.keyfile(h, e).exists
                 )
