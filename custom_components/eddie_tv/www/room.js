@@ -1,4 +1,4 @@
-// Eddie TV • Home Assistant card 0.14.0 • MIT
+// Eddie TV • Home Assistant card 0.14.1 • MIT
 // Direct control shares the paired room with the Agent.
 (() => {
 'use strict';
@@ -42,6 +42,11 @@ header:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-
 header div{min-width:0;flex:1}
 b{font-size:11px;letter-spacing:.21em;color:var(--mint)}
 h2{font-size:23px;line-height:1.3;margin:3px 0 4px;font-weight:650;overflow-wrap:anywhere}
+#roomPicker{display:block;max-width:100%;min-height:44px;padding:2px 32px 2px 10px;margin-left:-4px;
+ font:inherit;color:inherit;appearance:none;cursor:pointer;text-overflow:ellipsis;
+ border:1px solid #70e8cc55;border-radius:10px;background:#102235cc url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Cpath d='M4 7l5 5 5-5' fill='none' stroke='%2370e8cc' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 9px center}
+#roomPicker:hover{border-color:var(--mint)}
+#roomPicker option{background:#102235;color:#eef5fc}
 #state{display:block;font-size:13px;color:#e0eaf3;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-shadow:0 1px 3px #06101e}
 #state:before{content:"";display:inline-block;width:8px;height:8px;background:#ffc585;border-radius:50%;margin-right:7px}
 #state.live:before{background:var(--mint)}
@@ -137,7 +142,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
 <div class="row" id="media"></div><div class="row" id="volume"></div>
 <form><input aria-label="Text for TV" placeholder="Type in a TV search field" autocomplete="off"><button id="send" type="submit">Send</button></form>
 <div id="apps"></div>
-<details><summary>Connection &amp; diagnostics <small>v0.14.0</small></summary>
+<details><summary>Connection &amp; diagnostics <small>v0.14.1</small></summary>
 <div id="journal"></div><dl></dl>
 <section id="shortcutPanel" hidden>
 <strong>TV shortcut access</strong>
@@ -575,7 +580,7 @@ class Editor extends HTMLElement{
    this.cfg={...this.cfg,entity:field.value};
    this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:this.cfg},bubbles:true,composed:true}));
   };
-  const label=document.createElement('label');label.textContent='Room';label.append(field);
+  const label=document.createElement('label');label.textContent='Default room';label.append(field);
   this.replaceChildren(label);
  }
 }
@@ -589,17 +594,40 @@ class RoomCard extends HTMLElement{
  constructor(){super();this.attachShadow({mode:'open'})}
  getCardSize(){return 15}
  getGridOptions(){return {columns:12,rows:'auto'}}
- setConfig(cfg){this.cfg=cfg;this.sig='';this.draw()}
+ setConfig(cfg){
+  if(!this.cfg||cfg.entity!==this.cfg.entity)this.selected=cfg.entity||'';
+  this.cfg=cfg;this.draw();
+ }
  set hass(h){this.h=h;this.draw()}
+ picker(host,id){
+  const list=rooms(this.h).map(([key,s])=>[key,s.attributes.room||key])
+   .sort((a,b)=>a[1].localeCompare(b[1]));
+  if(!list.some(([key])=>key===id))list.unshift([id,id?'Room unavailable':'Choose a room']);
+  const sig=JSON.stringify([id,list]);
+  if(this.menu?.parentNode===host&&sig===this.menuSig)return;
+  const field=document.createElement('select');
+  field.id='roomPicker';field.setAttribute('aria-label','Control room');
+  if(!this.inner)field.style.cssText='display:block;width:100%;min-height:44px;font:inherit;color:inherit;background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:8px;margin-bottom:12px';
+  for(const [key,name] of list)field.append(new Option(name,key));
+  field.value=id;
+  field.onchange=()=>{
+   if(this.menu!==field||!field.value||field.value===this.selected)return;
+   this.selected=field.value;this.draw();this.menu.focus({preventScroll:true});
+  };
+  host.replaceChildren(field);this.menu=field;this.menuSig=sig;
+ }
  draw(){
   if(!this.cfg||!this.h)return;
-  const id=this.cfg.entity, state=this.h.states[id], a=state?.attributes;
-  if(!id||!id.startsWith('sensor.')||!a?.eddie_tv_room||!a.bindings||!available(state)){
-   if(this.sig==='empty:'+id)return;
-   this.sig='empty:'+id;this.inner=null;
-   const box=document.createElement('ha-card');box.style.cssText='padding:20px;display:block';
-   box.textContent=id?'Eddie TV room unavailable. Check the integration or select the room again.':'Choose a room in the card editor. Add rooms in Settings → Devices & services → Eddie TV.';
-   this.shadowRoot.replaceChildren(box);return;
+  const id=this.selected,state=this.h.states[id],a=state?.attributes;
+  if(!id||!id.startsWith('sensor.')||a?.eddie_tv_room!==true||!a.bindings||!available(state)){
+   if(this.sig!=='empty:'+id){
+    this.sig='empty:'+id;this.inner=null;
+    const box=document.createElement('ha-card');box.style.cssText='padding:20px;display:block';
+    this.emptyPicker=document.createElement('div');
+    box.append(this.emptyPicker,id?'Room unavailable. Select another room or check Eddie TV.':'Add rooms in Settings → Devices & services → Eddie TV.');
+    this.shadowRoot.replaceChildren(box);
+   }
+   this.picker(this.emptyPicker,id);return;
   }
   const cfg={...a.bindings,room_sensor:id,name:a.room,adb_provider:a.adb_provider};
   if(cfg.adb_provider==='eddie_tv')cfg.adb_entity=id;else if(!['androidtv','adb_mdns'].includes(cfg.adb_provider))delete cfg.adb_entity;
@@ -610,6 +638,7 @@ class RoomCard extends HTMLElement{
    const inner=document.createElement('eddie-tv-remote-07');
    inner.setConfig(cfg);this.shadowRoot.append(inner);this.inner=inner;this.sig=next;
   }
+  this.picker(this.inner.$('h2'),id);
   this.inner.hass=this.h;
  }
 }

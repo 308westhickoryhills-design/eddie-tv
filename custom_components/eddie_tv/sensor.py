@@ -43,7 +43,7 @@ class Room(RestoreSensor):
             name="Eddie TV " + self.room,
             manufacturer="Eddie TV",
             model="Room controller",
-            sw_version="0.14.0",
+            sw_version="0.14.1",
         )
         self.health = {}
         self.issue = None

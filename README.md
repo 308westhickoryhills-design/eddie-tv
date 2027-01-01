@@ -1,5 +1,7 @@
 # Eddie TV
 
+**Home Assistant 0.14.1** adds a room dropdown to the remote. Choose a default room in the editor, then switch between enrolled rooms from the card header. Each card keeps its selection until reloaded. Switching clears pending confirmations and stops outstanding card retries. Commands already sent can still complete. No Android or ESP32 update is needed.
+
 Local Android TV and Google TV launcher, Home Assistant remote and optional Bluetooth wake.
 
 **0.14.0** adds [multi-room enrollment](docs/rooms.md) and [three wake buttons on one ESP32](esphome/README.md). Pair the Android TV Remote first. Leave ESPHome blank to try network wake from standby. Bluetooth compatibility depends on the receiving device and requires a physical test. Administrator shortcut recovery is described in [TV shortcut access](docs/installation.md).

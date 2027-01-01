@@ -187,6 +187,32 @@ with sync_playwright() as lib:
     ok("request.service==='install_agent' && request.service_data.entity_id===roomId && request.service_data.confirm")
     ev("hit('#restart');hit('#yes');hit('#yes')")
     ok("calls.length===1 && calls[0][0]==='eddie_tv' && calls[0][1]==='restart' && calls[0][2].confirm===true && calls[0][2].entity_id===roomId")
+    # Change targets on the live card without changing the dashboard configuration.
+    ev("""()=>{
+      calls=[];link.adb_provider='androidtv';paint();
+      window.pick=id=>{const m=shell.menu;m.value=id;m.dispatchEvent(new Event('change'));paint()};
+      h.states['sensor.bed'].attributes={room:'Bedroom',eddie_tv_room:true,
+        bindings:{remote:'remote.bed',wake_button:'button.bed'},adb_provider:'eddie_tv',direct:{status:'online'}};
+      h.states['remote.bed']={state:'on',attributes:{}};
+      h.states['button.bed']={state:'unknown',attributes:{}};
+      paint();hit('#restart');q('input').value='private';pick('sensor.bed');
+    }""")
+    ok("calls.length===0 && q('#roomPicker').value==='sensor.bed' && !q('input').value && q('#confirm').hidden")
+    for w in (280,390):
+        p.set_viewport_size({'width':w,'height':1200})
+        ok("q('ha-card').scrollWidth<=q('ha-card').clientWidth+1")
+    ev("shell.setConfig(stub);paint();hit('#ok');hit('#check')")
+    ok("calls[0][2].entity_id==='remote.bed' && request.service_data.entity_id==='sensor.bed'")
+    ev("hit('#restart');hit('#yes')")
+    ok("calls[1][1]==='restart' && calls[1][2].entity_id==='sensor.bed'")
+    ev("pick(roomId);h.states['remote.bed'].state='unavailable';pick('sensor.bed');hit('#power')")
+    ok("calls.length===3 && calls[2][2].entity_id==='button.bed'")
+    ev("window.oldRemote=live;pick(roomId);now+=13000;paint();hit('#ok')")
+    ok("!oldRemote.phase && calls.length===4 && calls[3][2].entity_id===cfg.remote")
+    ev("pick('sensor.bed');delete h.states['sensor.bed'];paint()")
+    ok("!live && shell.menu.value==='sensor.bed' && calls.length===4")
+    ev("pick(roomId)")
+    ok("live.c.remote===cfg.remote && shell.menu.value===roomId")
     ev("shell.remove()")
     ev("calls=[];card.setConfig({...cfg,wake_button:undefined});remote('off');tap('#power');jump(14000)")
     assert ev("calls")==[['remote','turn_on',{'entity_id':remote}]]
