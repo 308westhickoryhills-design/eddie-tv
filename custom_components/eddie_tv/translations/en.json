@@ -144,6 +144,15 @@
     }
   },
   "services": {
+    "launcher": {
+      "name": "Android Home launcher",
+      "description": "Preview Eddie, switch Home or restore Google TV on the selected device.",
+      "fields": {
+        "entity_id": {"name": "Room connection"},
+        "mode": {"name": "Action"},
+        "confirm": {"name": "Confirm action", "description": "Apply disables Google TV Launcher and, only if it takes Home, Google setup recovery for user 0. Restore before removing Eddie."}
+      }
+    },
     "check": {
       "name": "Check device",
       "description": "Verify wireless ADB on the device.",

@@ -1,4 +1,4 @@
-// Eddie TV • Home Assistant card 0.14.2 • MIT
+// Eddie TV • Home Assistant card 0.14.3 • MIT
 // Direct control shares the paired room with the Agent.
 (() => {
 'use strict';
@@ -142,13 +142,19 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
 <div class="row" id="media"></div><div class="row" id="volume"></div>
 <form><input aria-label="Text for TV" placeholder="Type in a TV search field" autocomplete="off"><button id="send" type="submit">Send</button></form>
 <div id="apps"></div>
-<details><summary>Connection &amp; diagnostics <small>v0.14.2</small></summary>
+<details><summary>Connection &amp; diagnostics <small>v0.14.3</small></summary>
 <div id="journal"></div><dl></dl>
 <section id="shortcutPanel" hidden>
 <strong>TV shortcut access</strong>
 <p id="approvalState"></p>
 <div><button id="inspectAccess">Check access</button><button id="remember">Allow &amp; remember</button><button id="forget">Stop remembering</button></div>
 <output id="accessResult" aria-live="polite"></output>
+<hr style="border:0;border-top:1px solid var(--edge);margin:14px 0">
+<strong>Home launcher</strong>
+<p>Preview Eddie on the TV first. Restore Google TV before uninstalling Eddie or removing this pairing.</p>
+<div><button id="homeInspect">Check Home</button><button id="homePreview">Preview Eddie</button>
+<button id="homeApply">Use Eddie</button><button id="homeRestore">Restore Google</button></div>
+<output id="homeResult" aria-live="polite"></output>
 </section>
 <div id="tools"></div>
 <div id="confirm" hidden>Restart this device now? Playback will stop.<div><button id="cancel">Cancel</button><button id="yes">Restart now</button></div></div>
@@ -195,6 +201,7 @@ class EddieRemote extends HTMLElement {
     this.make('ADB check','',()=>this.diagnostics(),'check'),
     this.make('Reboot device','',()=>this.confirm(true),'restart'));
   if(cfg.adb_provider==='eddie_tv')this.$('#tools').append(this.make('Install Agent 0.14.0','',()=>this.installAgent(),'agent'));
+  for(const mode of ['Inspect','Preview','Apply','Restore'])this.$('#home'+mode).onclick=()=>this.launcher(mode.toLowerCase());
   this.$('#inspectAccess').onclick=()=>this.shortcutAccess('inspect');
   this.$('#remember').onclick=()=>this.shortcutAccess('remember');
   this.$('#forget').onclick=()=>this.shortcutAccess('forget');
@@ -368,6 +375,23 @@ class EddieRemote extends HTMLElement {
    }
   }
  }
+ async launcher(mode){
+  if(this.accessBusy||!this.direct||!this.h.user?.is_admin||!this.c.room_sensor)return;
+  const name=this.c.name||'this room';
+  const ask={
+    preview:'Open Eddie Home on '+name+'? Playback may stop. Launcher settings stay unchanged.',
+    apply:'Did Eddie open correctly on '+name+'? This disables Google TV Launcher for user 0. If Google setup recovery takes Home, it will also be disabled. Keep wireless debugging available. Restore Google before removing Eddie or its pairing. Continue?',
+    restore:'Re-enable the saved Google launcher packages and open Google TV on '+name+'?'
+  };
+  if(mode!=='inspect'&&!window.confirm(ask[mode]))return;
+  const out=this.$('#homeResult');
+  this.accessBusy=true;out.textContent='Checking Home…';this.update();
+  try{
+   const r=await this.h.callWS({type:'call_service',domain:'eddie_tv',service:'launcher',service_data:{entity_id:this.c.room_sensor,mode,confirm:mode!=='inspect'},return_response:true});
+   out.textContent=r.response?.result||'Check Home to verify the current launcher.';
+  }catch(e){out.textContent=e.message||'Check Home before retrying.'}
+  finally{this.accessBusy=false;this.update()}
+ }
  async shortcutAccess(mode){
   if(this.accessBusy||!this.direct||!this.h.user?.is_admin||!this.c.room_sensor)return;
   if(mode!=='forget'&&(!this.on||this.info.status!=='online'))return;
@@ -491,6 +515,7 @@ class EddieRemote extends HTMLElement {
     const label=this.$('#approvalState');
     const hint=description+(active?'':' Wake the TV and check ADB.');
     if(label.textContent!==hint)label.textContent=hint;
+    for(const key of ['Inspect','Preview','Apply','Restore'])this.$('#home'+key).disabled=busy||(['Preview','Apply'].includes(key)&&!this.on);
     this.$('#inspectAccess').disabled=busy||!active;
     this.$('#remember').disabled=busy||!active||d.shortcut_updates===undefined;
     this.$('#forget').hidden=!enabled;

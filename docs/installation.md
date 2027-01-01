@@ -51,3 +51,21 @@ data:
   mode: inspect
   confirm: false
 ```
+
+## Home launcher
+
+Use an administrator account and select the correct room on the Eddie TV card. Keep the device awake, plugged in and connected to direct ADB. Keep the factory launcher installed and keep access to Wireless debugging. An Android Home role grant can coexist with a different resolved launcher.
+
+1. Open **Connection & diagnostics → Home launcher → Check Home**. This reads Android's current Home resolution.
+2. If Google TV Launcher is active, choose **Preview Eddie**. The verified Agent 0.14.0 Home activity must open on the intended TV. No launcher settings change during preview.
+3. Only if Eddie works and you accept the package changes, choose **Use Eddie** within five minutes. This disables Google TV Launcher for user 0. If the listed Google setup recovery activity then takes over Home, its package is also disabled for that user. This may affect recommendations and setup recovery. Nothing is uninstalled.
+4. Check the physical Home button from another app, then check again after restarting. The on-device command attempts rollback if resolution, launch or foreground verification fails. Power loss or an interrupted shell can prevent rollback.
+5. Use **Restore Google** while still paired before removing the room, uninstalling Eddie, disabling its Home activity or changing launchers. If the dashboard loses contact, reconnect ADB. For manual recovery on the affected device only, use an authorized ADB shell to run the following commands. Only re-enable setup recovery if it had been disabled by this operation.
+
+```sh
+pm enable --user 0 com.google.android.apps.tv.launcherx
+# Only when the switch disabled setup recovery
+pm enable --user 0 com.google.android.tungsten.setupwraith
+cmd package set-home-activity --user 0 com.google.android.apps.tv.launcherx/.home.HomeActivity
+am start --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME
+```

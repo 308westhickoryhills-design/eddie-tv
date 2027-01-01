@@ -185,11 +185,25 @@ def persist(path, record):
     # Do not roll back a newer approval, a consumed update or an opt-out.
     if path.exists():
         live = json.loads(path.read_text())
+        if (
+            live.get("serial")
+            and live["serial"] == record.get("serial")
+            and live.get("product") == record.get("product")
+        ):
+            record = record.copy()
+            record.pop("home_backup", None)
+            if "home_backup" in live:
+                record["home_backup"] = live["home_backup"]
         if live.get("key") == record.get("key") and live.get("serial") == record.get(
             "serial"
         ):
             record = record.copy()
-            for field in ("shortcut_updates", "shortcut_previous"):
+            for field in (
+                "shortcut_updates",
+                "shortcut_previous",
+                "home_preview",
+                "home_backup",
+            ):
                 record.pop(field, None)
                 if field in live:
                     record[field] = live[field]

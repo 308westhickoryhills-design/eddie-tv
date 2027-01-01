@@ -1,0 +1,98 @@
+"""Run the actual Android shell transaction against simulated package commands."""
+
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from unittest.mock import Mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from custom_components.eddie_tv import launcher as home
+from custom_components.eddie_tv import link
+
+fake = """
+google=on
+recovery=on
+current_home() {
+ if [ "$google" = on ]; then echo STOCK
+ elif [ "$recovery" = on ]; then echo FALLBACK
+ else echo EDDIE
+ fi
+}
+cmd() { current_home; }
+am() {
+ if [ "$1" = get-current-user ]; then echo 0; return; fi
+ echo 'Status: ok'
+ echo "Activity: $(current_home)"
+}
+pm() {
+ echo "$1 $4"
+ case "$1:$4" in
+ disable-user:GOOGLE) google=off;;
+ enable:GOOGLE) google=on;;
+ disable-user:BACKUP) recovery=off;;
+ enable:BACKUP) recovery=on;;
+ esac
+}
+sleep() { :; }
+dumpsys() { echo "mResumedActivity: ActivityRecord{abc u0 EDDIE t1}"; }
+"""
+for key in ("STOCK", "FALLBACK", "EDDIE", "GOOGLE", "BACKUP"):
+    fake = fake.replace(key, getattr(home, key, home.RECOVERY))
+
+
+def simulate(code, recovery=True, focused=True):
+    prefix = fake
+    if not recovery:
+        prefix += "\nrecovery=off\n"
+    if not focused:
+        prefix += "\ndumpsys() { echo other; }\n"
+    return subprocess.run(
+        ["sh", "-c", prefix + code], capture_output=True, text=True, check=False
+    ).stdout
+
+
+assert "EDDIE_ACTIVE_no" in simulate(home.script(True, False), False)
+assert "EDDIE_ACTIVE_yes" in simulate(home.script(True, True))
+assert "GOOGLE_RESTORED" in simulate(home.script(True, True), True, False)
+assert "GOOGLE_RESTORED" in simulate(home.script(True, False))
+assert "disable-user" not in simulate(home.script(False, True))
+
+
+def shell(command, **kwargs):
+    if command.startswith("current()"):
+        return simulate(command)
+    return {
+        home.RESOLVE: home.STOCK,
+        home.OPTIONS: f"{home.STOCK}\n{home.EDDIE}\n{home.FALLBACK}",
+        link.APK_DIGEST: link.AGENT_DIGEST,
+        home.START + " -n " + home.EDDIE: "Status: ok\nActivity: " + home.EDDIE,
+        "settings get secure user_setup_complete": "1",
+        "settings get global device_provisioned": "1",
+    }[command]
+
+
+with tempfile.TemporaryDirectory() as folder:
+    client = Mock()
+    client.shell.side_effect = shell
+    record = {}
+
+    def change(mode):
+        return home.change(
+            client, mode, time.monotonic() + 15, Path(folder) / "pair", record
+        )
+
+    assert home.STOCK in change("inspect")
+    assert "Preview Eddie" in change("apply")
+    assert "Preview opened" in change("preview")
+    record["home_preview"][0] -= 301
+    assert "Preview Eddie" in change("apply")
+    assert "Preview opened" in change("preview")
+    assert "Eddie is Home" in change("apply")
+    assert "Preview Eddie" in change("apply")
+    assert "Google TV restored" in change("restore")
+    assert "No Google" in change("restore")
+print(
+    "PASS Home preview, expiry, apply, conditional fallback, failed focus rollback, restore"
+)

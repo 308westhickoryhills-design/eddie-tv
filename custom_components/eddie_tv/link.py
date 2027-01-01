@@ -524,6 +524,10 @@ def operate(path, last, fallback, action, expires, verify=False):
                 "shortcut_remember",
             ):
                 return port, shortcut_access(client, action, expires, path, record)
+            if action.startswith("home_"):
+                from .launcher import change
+
+                return port, change(client, action[5:], expires, path, record)
             if action == "install_agent":
                 return port, install_agent(client, expires, path.parents[2])
             if action == "bluetooth":

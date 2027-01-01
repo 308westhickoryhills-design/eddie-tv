@@ -1,5 +1,7 @@
 # Eddie TV
 
+**Home Assistant 0.14.3** adds [Home launcher controls](docs/installation.md#home-launcher) for paired Android TV devices with the signed 0.14.0 Agent. Preview on the selected TV before changing its launcher.
+
 **Home Assistant 0.14.2** uses your custom Eddie TV device name in the room selector and on the assigned ESPHome wake button. Without that override, it uses the Android TV Remote device or entity name, then the room title. Set a name under Settings → Devices & services → Devices. Labels follow later renames. A custom wake button name takes precedence until you clear it. Entity IDs and Bluetooth assignments stay unchanged. If an old button is missing after a firmware upgrade, select the matching slot in Eddie TV → Configure once.
 
 **Home Assistant 0.14.1** adds a room dropdown to the remote. Choose a default room in the editor, then switch between enrolled rooms from the card header. Each card keeps its selection until reloaded. Switching clears pending confirmations and stops outstanding card retries. Commands already sent can still complete. No Android or ESP32 update is needed.

@@ -61,6 +61,18 @@ def install(hass):
             raise HomeAssistantError(
                 "Wake the box and confirm the Agent install directly as an administrator"
             )
+        if action == "launcher":
+            mode = call.data["mode"]
+            if mode != "inspect" and (
+                not call.context.user_id
+                or call.context.parent_id is not None
+                or not call.data.get("confirm")
+                or (mode != "restore" and not unit.awake())
+            ):
+                raise HomeAssistantError(
+                    "Confirm this Home change as an administrator with the device awake"
+                )
+            action = "home_" + mode
         if action == "shortcut_access":
             mode = call.data["mode"]
             if mode != "inspect" and (
@@ -100,10 +112,16 @@ def install(hass):
         "restart",
         "ensure_accessibility",
         "shortcut_access",
+        "launcher",
     ):
         fields = {vol.Required("entity_id"): cv.entity_id}
         if name in ("restart", "install_agent"):
             fields[vol.Required("confirm")] = bool
+        if name == "launcher":
+            fields[vol.Optional("mode", default="inspect")] = vol.In(
+                ["inspect", "preview", "apply", "restore"]
+            )
+            fields[vol.Optional("confirm", default=False)] = bool
         if name == "shortcut_access":
             fields[vol.Optional("mode", default="inspect")] = vol.In(
                 ["inspect", "allow", "restore", "remember", "forget"]

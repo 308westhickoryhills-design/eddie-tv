@@ -515,6 +515,20 @@ async def main():
                     "test owner", group_ids=["system-admin"]
                 )
                 ctx = core.Context(user_id=admin.id)
+                assert "launcher" in desc
+                for mode in ("preview", "apply", "restore"):
+                    try:
+                        await h.services.async_call(
+                            "eddie_tv",
+                            "launcher",
+                            dict(data, mode=mode),
+                            blocking=True,
+                            context=ctx,
+                        )
+                    except HomeAssistantError:
+                        pass
+                    else:
+                        raise AssertionError("unconfirmed launcher change accepted")
                 for actor, confirmed in [
                     (None, True),
                     (ctx, False),

@@ -75,3 +75,26 @@ shortcut_access:
         boolean:
   response:
     optional: true
+launcher:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: eddie_tv
+          domain: sensor
+    mode:
+      default: inspect
+      selector:
+        select:
+          options:
+            - inspect
+            - preview
+            - apply
+            - restore
+    confirm:
+      default: false
+      selector:
+        boolean:
+  response:
+    optional: true
