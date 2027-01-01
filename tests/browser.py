@@ -173,6 +173,8 @@ with sync_playwright() as lib:
     ev("link.direct={status:'online',port:41234,mqtt:'Subscribed'};paint()")
     ev("h.user={is_admin:true};q('details').open=true;link.health={'Room health':'Monitoring'};paint();window.confirm=()=>false;hit('#agent')")
     ok("request.service==='check' && !q('#agent').hidden && q('dl').textContent.includes('Monitoring')")
+    ev("h.states['sensor.eddie_tv_xiaomi_agent_version']={state:'0.13.0',attributes:{}};live.cached=null;paint()")
+    ok("q('#homeAgent').textContent.includes('0.13.0 detected') && !q('#agent').hidden")
     ev("hit('#homeApply')")
     ok("request.service==='check'")
     ev("hit('#homeInspect')")

@@ -11,7 +11,7 @@ DOMAIN = "eddie_tv"
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.SENSOR]
 PATH = "/eddie_tv_assets/room.js"
-URL = PATH + "?v=0143"
+URL = PATH + "?v=0144"
 
 
 async def async_setup(hass, config):

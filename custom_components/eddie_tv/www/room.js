@@ -1,4 +1,4 @@
-// Eddie TV • Home Assistant card 0.14.3 • MIT
+// Eddie TV • Home Assistant card 0.14.4 • MIT
 // Direct control shares the paired room with the Agent.
 (() => {
 'use strict';
@@ -142,7 +142,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
 <div class="row" id="media"></div><div class="row" id="volume"></div>
 <form><input aria-label="Text for TV" placeholder="Type in a TV search field" autocomplete="off"><button id="send" type="submit">Send</button></form>
 <div id="apps"></div>
-<details><summary>Connection &amp; diagnostics <small>v0.14.3</small></summary>
+<details><summary>Connection &amp; diagnostics <small>v0.14.4</small></summary>
 <div id="journal"></div><dl></dl>
 <section id="shortcutPanel" hidden>
 <strong>TV shortcut access</strong>
@@ -151,6 +151,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
 <output id="accessResult" aria-live="polite"></output>
 <hr style="border:0;border-top:1px solid var(--edge);margin:14px 0">
 <strong>Home launcher</strong>
+<p id="homeAgent"></p>
 <p>Preview Eddie on the TV first. Restore Google TV before uninstalling Eddie or removing this pairing.</p>
 <div><button id="homeInspect">Check Home</button><button id="homePreview">Preview Eddie</button>
 <button id="homeApply">Use Eddie</button><button id="homeRestore">Restore Google</button></div>
@@ -515,6 +516,11 @@ class EddieRemote extends HTMLElement {
     const label=this.$('#approvalState');
     const hint=description+(active?'':' Wake the TV and check ADB.');
     if(label.textContent!==hint)label.textContent=hint;
+    const version=states[map['Agent version']]?.state;
+    const agentHint=this.$('#homeAgent');
+    const message=version==='0.14.0'?'Agent 0.14.0 reported. Preview verifies the installed APK.':
+      (version==='0.13.0'?'Agent 0.13.0 detected. ':'')+'Preview and Use Eddie require Agent 0.14.0. Place Eddie-TV-0.14.0.apk in /config/ and select Install Agent 0.14.0 below if needed.';
+    if(agentHint.textContent!==message)agentHint.textContent=message;
     for(const key of ['Inspect','Preview','Apply','Restore'])this.$('#home'+key).disabled=busy||(['Preview','Apply'].includes(key)&&!this.on);
     this.$('#inspectAccess').disabled=busy||!active;
     this.$('#remember').disabled=busy||!active||d.shortcut_updates===undefined;

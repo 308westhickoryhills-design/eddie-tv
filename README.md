@@ -1,5 +1,7 @@
 # Eddie TV
 
+**Home Assistant 0.14.4** checks Home resolution and both Google package states separately. During a switch it waits for Android to settle and asks the signed Agent to verify focus and layout. Rollback messages now identify the failed check.
+
 **Home Assistant 0.14.3** adds [Home launcher controls](docs/installation.md#home-launcher) for paired Android TV devices with the signed 0.14.0 Agent. Preview on the selected TV before changing its launcher.
 
 **Home Assistant 0.14.2** uses your custom Eddie TV device name in the room selector and on the assigned ESPHome wake button. Without that override, it uses the Android TV Remote device or entity name, then the room title. Set a name under Settings → Devices & services → Devices. Labels follow later renames. A custom wake button name takes precedence until you clear it. Entity IDs and Bluetooth assignments stay unchanged. If an old button is missing after a firmware upgrade, select the matching slot in Eddie TV → Configure once.

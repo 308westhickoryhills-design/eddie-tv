@@ -15,6 +15,21 @@ OPTIONS = "cmd package query-activities --brief --user 0 " + INTENT
 START = "am start -W --user 0 " + INTENT
 
 
+FOCUS = "content query --user 0 --uri content://home.eddie.tv.pilot.local/home"
+READY = "Row: 0 verdict=ETV_HOME_READY"
+FAILURES = {
+    "USER": "Android user changed",
+    "BEFORE": "Home changed before the switch",
+    "GOOGLE": "Android declined disabling Google TV",
+    "STILL_GOOGLE": "Google TV still resolves after the disable request",
+    "RECOVERY": "Google setup recovery still holds Home",
+    "OTHER": "Another launcher or the system picker took Home",
+    "START": "Android did not start Eddie Home",
+    "FOCUS": "Eddie did not confirm a focused Home screen",
+    "LOST": "Android switched away from Eddie Home",
+}
+
+
 def resolved(client):
     return link.run(client, RESOLVE).splitlines()[-1:]
 
@@ -46,15 +61,16 @@ def restore_script(recovery, rollback=False):
 def script(apply, recovery):
     # Run rollback on the device, even if the HA process stops waiting for ADB.
     code = f"""current() {{ {RESOLVE} | tail -n 1; }}
-[ "$(am get-current-user)" = 0 ] || exit 1
+fail() {{ echo "ETV_FAILURE_$1"; exit 1; }}
+[ "$(am get-current-user)" = 0 ] || fail USER
 """
     if not apply:
         return code + restore_script(recovery)
-    # Never disable setup recovery unless it actually takes over Home.
+    # Wait for Android's resolver to settle. Never repeat a package write.
     return (
         code
         + f"""
-[ "$(current)" = "{STOCK}" ] || exit 1
+[ "$(current)" = "{STOCK}" ] || fail BEFORE
 rollback() {{
   trap - EXIT HUP INT TERM
   {restore_script(recovery, rollback=True)}
@@ -62,27 +78,53 @@ rollback() {{
 changed=no
 trap 'rollback' EXIT
 trap 'exit 1' HUP INT TERM
-pm disable-user --user 0 {GOOGLE} || exit 1
-if [ "$(current)" = "{FALLBACK}" ] && [ "{int(recovery)}" = 1 ]; then
-  changed=yes
-  pm disable-user --user 0 {RECOVERY} || exit 1
-fi
-[ "$(current)" = "{EDDIE}" ] || exit 1
-result=$({START}) || exit 1
-echo "$result" | grep -Fx 'Status: ok' >/dev/null || exit 1
-echo "$result" | grep -Fx 'Activity: {EDDIE}' >/dev/null || exit 1
-sleep 1
-[ "$(current)" = "{EDDIE}" ] || exit 1
-dumpsys activity activities | grep -E '(mResumedActivity|topResumedActivity).*home[.]eddie[.]tv[.]pilot/[.]Home ' >/dev/null || exit 1
-trap - EXIT HUP INT TERM
-echo EDDIE_ACTIVE_$changed
+pm disable-user --user 0 {GOOGLE} || fail GOOGLE
+for delay in 0 1 1 1 1; do
+  sleep "$delay"
+  active=$(current)
+  [ "$active" = "{EDDIE}" ] && break
+  if [ "$active" = "{FALLBACK}" ] && [ "{int(recovery)}" = 1 ] && [ "$changed" = no ]; then
+    changed=yes
+    pm disable-user --user 0 {RECOVERY} || fail RECOVERY
+  fi
+done
+active=$(current)
+[ "$active" = "{STOCK}" ] && fail STILL_GOOGLE
+[ "$active" = "{FALLBACK}" ] && fail RECOVERY
+[ "$active" = "{EDDIE}" ] || fail OTHER
+{START} || fail START
+# The signed Agent checks Home focus and a rendered, visible room.
+for delay in 1 1 1 1 1; do
+  sleep "$delay"
+  if [ "$({FOCUS})" = "{READY}" ]; then
+    [ "$(current)" = "{EDDIE}" ] || fail LOST
+    trap - EXIT HUP INT TERM
+    echo EDDIE_ACTIVE_$changed
+    exit 0
+  fi
+done
+fail FOCUS
 """
     )
 
 
+def inspect(client):
+    active = next(iter(resolved(client)), "Unknown")
+    packages = set(link.run(client, "pm list packages -d --user 0").splitlines())
+    enabled = set(link.run(client, "pm list packages -e --user 0").splitlines())
+
+    def status(package):
+        key = "package:" + package
+        if key in packages:
+            return "disabled"
+        return "enabled" if key in enabled else "unknown"
+
+    return f"Resolved Home · {active} · Google TV {status(GOOGLE)} · Setup recovery {status(RECOVERY)}"
+
+
 def change(client, mode, expires, path, record):
     if mode == "inspect":
-        return "Resolved Home · " + next(iter(resolved(client)), "Unknown")
+        return inspect(client)
     if mode not in ("preview", "apply", "restore"):
         raise link.Refused("Unknown Home action")
     if mode == "restore":
@@ -129,7 +171,7 @@ def change(client, mode, expires, path, record):
         result = (
             client.shell(
                 script(mode == "apply", recovery),
-                transport_timeout_s=8,
+                transport_timeout_s=18,
                 read_timeout_s=22,
                 timeout_s=25,
             )
@@ -138,6 +180,14 @@ def change(client, mode, expires, path, record):
         )
     except Exception:  # noqa: BLE001 - never replay a launcher change
         return "Home change unconfirmed. Check Home and use Restore Google if needed."
+    failure = next(
+        (
+            reason + ". "
+            for key, reason in FAILURES.items()
+            if "ETV_FAILURE_" + key in result
+        ),
+        "",
+    )
     if "GOOGLE_RESTORED" in result:
         record.pop("home_backup", None)
         record.pop("home_preview", None)
@@ -145,10 +195,10 @@ def change(client, mode, expires, path, record):
         return (
             "Google TV restored."
             if mode == "restore"
-            else "Eddie could not take Home. Google TV restored."
+            else (failure or "Eddie could not take Home. ") + "Google TV restored."
         )
     if mode == "apply" and result[-1:] in (["EDDIE_ACTIVE_yes"], ["EDDIE_ACTIVE_no"]):
         record["home_backup"] = result[-1] == "EDDIE_ACTIVE_yes"
         link.store(path, record)
         return "Eddie is Home. Test the physical Home button now."
-    return "Home unverified. Check Home and use Restore Google if needed."
+    return failure + "Home unverified. Check Home and use Restore Google if needed."
