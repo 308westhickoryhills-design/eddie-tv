@@ -44,7 +44,7 @@ class Room(RestoreSensor):
             name="Eddie TV " + self.room,
             manufacturer="Eddie TV",
             model="Room controller",
-            sw_version="0.14.4",
+            sw_version="0.14.5",
         )
         self.health = {}
         self.issue = None
@@ -228,13 +228,13 @@ class Room(RestoreSensor):
             return "waking"
         if self.value("remote") == "on":
             return "connected"
+        if self.value("remote") == "off":
+            return "standby"
         if self.cfg.get("wake_button") and self.value("wake_button") in (
             "unavailable",
             "missing",
         ):
             return "wake_offline"
-        if self.value("remote") == "off":
-            return "standby"
         return "remote_offline"
 
     @property

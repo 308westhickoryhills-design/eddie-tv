@@ -1,4 +1,4 @@
-// Eddie TV • Home Assistant card 0.14.4 • MIT
+// Eddie TV • Home Assistant card 0.14.5 • MIT
 // Direct control shares the paired room with the Agent.
 (() => {
 'use strict';
@@ -142,7 +142,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
 <div class="row" id="media"></div><div class="row" id="volume"></div>
 <form><input aria-label="Text for TV" placeholder="Type in a TV search field" autocomplete="off"><button id="send" type="submit">Send</button></form>
 <div id="apps"></div>
-<details><summary>Connection &amp; diagnostics <small>v0.14.4</small></summary>
+<details><summary>Connection &amp; diagnostics <small>v0.14.5</small></summary>
 <div id="journal"></div><dl></dl>
 <section id="shortcutPanel" hidden>
 <strong>TV shortcut access</strong>
@@ -257,16 +257,23 @@ class EddieRemote extends HTMLElement {
   lines.push(elapsed.toFixed(1)+'s   '+msg);
   const el=this.$('#history');el.hidden=false;el.textContent=lines.join('\n');
  }
- startWake(){
+ wakeRoute(){
+  const c=this.c,states=this.h.states,r=states[c.remote]?.state;
+  if(r==='off')return 'network';
+  if(r!=='unavailable')return null;
+  if(c.wake_script)return available(states[c.wake_script])?'script':null;
+  return pressable(states[c.wake_button])?'ble':null;
+ }
+ startWake(route){
   const u=this.discover().Uptime, m=this.h.states[u];
   const r=this.h.states[this.c.remote]?.state;
-  this.trial={lines:['Last wake  ·  '+new Date(this.started).toLocaleTimeString()],
+  this.trial={route,lines:['Last wake  ·  '+new Date(this.started).toLocaleTimeString()],
    baseline:m?.state,uptime:u,seen:false,
-   canRetry:!this.c.wake_script&&this.c.wake_retry!==false&&!!this.c.adb_entity&&
-       this.adb?.state==='unavailable'&&['off','unavailable'].includes(r),
+   canRetry:route==='ble'&&this.c.wake_retry!==false&&!!this.c.adb_entity&&
+       this.adb?.state==='unavailable',
    decided:false,tries:1,ackedAt:0,remoteState:r,adbState:this.adb?.state};
   this.note('Remote '+(r||'missing')+' · ADB '+(this.adb?.state||'missing'));
-  this.note(this.c.wake_script?'Wake script requested':this.c.wake_button?'BLE request 1':'Android Remote wake');
+  this.note({script:'Wake script requested',ble:'BLE request 1',network:'Android Remote network wake'}[route]);
  }
  observeWake(now){
   const w=this.trial, r=this.h.states[this.c.remote]?.state, a=this.adb?.state;
@@ -282,14 +289,15 @@ class EddieRemote extends HTMLElement {
   if(available(m)&&m.state!==w.baseline&&!w.mqtt){
    w.mqtt=true;w.seen=true;this.note('MQTT uptime updated');
   }
+  if(w.route!=='ble')return;
   if(this.h.connected===false||!pressable(this.h.states[this.c.wake_button])||
      document.hidden||!this.isConnected)w.canRetry=false;
-  if(!this.c.wake_button||w.decided||!this.sent||!w.ackedAt||this.c.wake_script)return;
+  if(w.decided||!this.sent||!w.ackedAt)return;
   const since=now-w.ackedAt;
   if(since<12000)return;
   w.decided=true;
   if(!w.canRetry||w.seen||since>17000||now-this.started>24000||
-     a!=='unavailable'||!['off','unavailable'].includes(r)||this.launching){
+     a!=='unavailable'||r!=='unavailable'||this.launching){
    this.note('No BLE retry · '+(w.seen?'activity detected':this.c.wake_retry===false?'disabled':
     !this.c.adb_entity?'no ADB entity':a!=='unavailable'?'ADB status uncertain':since>17000||now-this.started>24000?'late timer':'connection, visibility or starting state changed'));return;
   }
@@ -300,10 +308,10 @@ class EddieRemote extends HTMLElement {
    if(op===this.op)this.note(ok?'HA accepted retry':'HA retry failed');
   });
  }
- begin(phase){
+ begin(phase,route){
   this.confirm(false);this.phase=phase;this.started=Date.now();this.readyAt=0;this.sent=false;
   this.lost=false;this.adbLost=false;this.launching=false;
-  if(phase==='wake')this.startWake();
+  if(phase==='wake')this.startWake(route);
   const op=++this.op;this.update();
   this.clock=setInterval(()=>this.update(),500);return op;
  }
@@ -313,17 +321,19 @@ class EddieRemote extends HTMLElement {
  }
  async power(){
   if(this.phase||!this.h||this.pending())return;
-  const on=this.on, c=this.c, op=this.begin(on?'sleep':'wake');
+  const on=this.on,c=this.c,route=this.wakeRoute();
+  if(!on&&!route)return;
+  const op=this.begin(on?'sleep':'wake',route);
   let ok;
   if(on)ok=await this.call('remote','turn_off',{entity_id:c.remote});
-  else if(c.wake_script)ok=await this.call('script','turn_on',{entity_id:c.wake_script});
-  else if(c.wake_button)ok=await this.press(c.wake_button);
+  else if(route==='script')ok=await this.call('script','turn_on',{entity_id:c.wake_script});
+  else if(route==='ble')ok=await this.press(c.wake_button);
   else ok=await this.call('remote','turn_on',{entity_id:c.remote});
   if(op!==this.op)return;
   if(!ok){this.finish(this.$('#notice').textContent);return}
   if(!on){
    this.trial.ackedAt=Date.now();
-   this.note(c.wake_script?'HA started script':'HA accepted request');
+   this.note(route==='script'?'HA started script':'HA accepted request');
   }
   this.sent=true;this.update();
  }
@@ -367,7 +377,7 @@ class EddieRemote extends HTMLElement {
    if(this.on&&this.sent&&!this.launching){
     if(!this.readyAt)this.readyAt=now;
     if(now-this.readyAt>=2000){
-     if(this.c.auto_launch===false||this.c.wake_script||this.h.states[this.c.remote].attributes.current_activity==='home.eddie.tv.pilot'){
+     if(this.c.auto_launch===false||this.trial.route==='script'||this.h.states[this.c.remote].attributes.current_activity==='home.eddie.tv.pilot'){
       this.finish();return true;
      }
      this.note('Opening Eddie TV');this.launching=true;const op=this.op;
@@ -475,7 +485,7 @@ class EddieRemote extends HTMLElement {
   add(panel,'h3',log.length?'Remote reconnected · '+count+' of '+log.length:'Wake history');
   if(pending)add(panel,'p','Waiting for Android Remote · '+pending+' request'+(pending===1?'':'s'));
   if(!log.length){
-   if(!pending)add(panel,'p','The next wake button press will appear here.');
+   if(!pending)add(panel,'p','ESP32 button requests will appear here.');
    return;
   }
   const bars=add(panel,'div','','bars');
@@ -491,7 +501,7 @@ class EddieRemote extends HTMLElement {
    const li=add(ol,'li',date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),good?'':'unknown');
    add(li,'span',r.requests+'× · '+(good?'Ready in '+r.seconds+'s':'Unconfirmed'));
   }
-  add(panel,'p','Tracks Home Assistant button requests and Android Remote. Display power is unverified.');
+  add(panel,'p','Tracks ESP32 button requests and Android Remote. Display power is unverified.');
  }
 
  renderDiagnostics(){
@@ -569,11 +579,11 @@ class EddieRemote extends HTMLElement {
   const s=this.h.states[this.c.remote],on=this.on,busy=!!this.phase;
   const b=this.$('#power'),status=this.$('#state'),active=s?.attributes.current_activity;
   const app=Object.hasOwn(labels,active)?labels[active]:active;
-  const wake=this.c.wake_script?available(this.h.states[this.c.wake_script]):this.c.wake_button?pressable(this.h.states[this.c.wake_button]):s?.state==='off';
+  const wake=this.wakeRoute();
   b.disabled=busy||this.pending()||(!on&&!wake);b.classList.toggle('awake',on);
   b.title=on?'Sleep device':'Wake device';b.setAttribute('aria-label',b.title);
-  let state=on?(app||'Connected'):!s?'Remote entity missing':!wake?'Wake control offline':
-    s.state==='off'?'Standby · tap power to wake':'Remote offline · tap power to wake';
+  let state=on?(app||'Connected'):!s?'Remote entity missing':s.state==='unknown'?'Waiting for Android Remote':!wake?'Wake control offline':
+    wake==='network'?'Standby · network wake':wake==='ble'?'Remote offline · Bluetooth wake':'Remote offline · wake script';
   if(this.phase==='wake'){
    const sec=Math.floor((Date.now()-this.started)/1000);
    state=this.launching?'Opening Eddie TV…':on?'Remote connected…':

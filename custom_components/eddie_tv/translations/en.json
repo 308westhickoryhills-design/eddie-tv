@@ -12,7 +12,7 @@
           "adb_entity": "ADB media player",
           "mqtt_uptime": "Eddie TV uptime via MQTT",
           "volume_entity": "Volume control override",
-          "wake_script": "Existing background wake script",
+          "wake_script": "Wake script when Android Remote is unavailable (overrides Bluetooth)",
           "auto_launch": "Open Eddie TV after wake",
           "native_adb": "Use direct ADB and search for an Android TV device"
         }
@@ -83,7 +83,7 @@
           "adb_entity": "ADB media player",
           "mqtt_uptime": "Eddie TV uptime via MQTT",
           "volume_entity": "Volume control override",
-          "wake_script": "Existing background wake script",
+          "wake_script": "Wake script when Android Remote is unavailable (overrides Bluetooth)",
           "auto_launch": "Open Eddie TV after wake",
           "native_adb": "Use direct ADB and search for an Android TV device"
         }

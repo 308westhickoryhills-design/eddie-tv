@@ -1,5 +1,7 @@
 # Eddie TV
 
+**Home Assistant 0.14.5** chooses wake by Android TV Remote state. When off, the power button sends one network wake even with a Bluetooth button assigned. When unavailable, it uses the assigned ESP32 button or an explicit wake script. Unknown or missing remote states wait for a valid reading. A slow network request never triggers Bluetooth. No firmware changes required.
+
 **Home Assistant 0.14.4** checks Home resolution and both Google package states separately. During a switch it waits for Android to settle and asks the signed Agent to verify focus and layout. Rollback messages now identify the failed check.
 
 **Home Assistant 0.14.3** adds [Home launcher controls](docs/installation.md#home-launcher) for paired Android TV devices with the signed 0.14.0 Agent. Preview on the selected TV before changing its launcher.
@@ -10,7 +12,7 @@
 
 Local Android TV and Google TV launcher, Home Assistant remote and optional Bluetooth wake.
 
-**0.14.0** adds [multi-room enrollment](docs/rooms.md) and [three wake buttons on one ESP32](esphome/README.md). Pair the Android TV Remote first. Leave ESPHome blank to try network wake from standby. Bluetooth compatibility depends on the receiving device and requires a physical test. Administrator shortcut recovery is described in [TV shortcut access](docs/installation.md).
+**0.14.0** adds [multi-room enrollment](docs/rooms.md) and [three wake buttons on one ESP32](esphome/README.md). Pair the Android TV Remote first. Network wake works with or without an ESPHome button. Bluetooth compatibility depends on the receiving device and requires a physical test. Administrator shortcut recovery is described in [TV shortcut access](docs/installation.md).
 
 ## Get started
 

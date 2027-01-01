@@ -177,6 +177,12 @@ async def main():
             assert sensor.SETTLE == 2 and sensor.WINDOW == 90
             sensor.SETTLE = 0.09
             sensor.WINDOW = 0.42
+            await state(remote, "off")
+            await state(wake, "unavailable")
+            assert room().state == "standby"
+            await state(remote, "unavailable")
+            assert room().state == "wake_offline"
+            await state(wake, "unknown")
             await state(wake, "2020-01-01T01:02:00+00:00")
             assert not attr("pending_presses")
             await press()
