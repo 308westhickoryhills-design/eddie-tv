@@ -61,7 +61,7 @@ def bluetooth(raw):
     pattern = (
         r"(?m)^[ \t]*("
         + MAC
-        + r")[ \t]+\[\s*(?:LE|DUAL)\s*\]\s*(?:XIAOMI|MI)\s+(?:RC|REMOTE(?: CONTROL)?)\s*$"
+        + r")[ \t]+\[\s*(?:LE|DUAL)\s*\]\s*(?:[A-Z0-9._ -]+\s+)?(?:RC|REMOTE(?: CONTROL)?|G10|G20)\s*$"
     )
     remotes = sorted(set(re.findall(pattern, bonds)) - RESERVED - {tv})
     if not remotes:
@@ -102,11 +102,29 @@ def verify(live, staged, host, port, wake):
         )
 
 
+def slot_suffix(entry):
+    name = entry.original_name or ""
+    match = re.search(r"(?:^| )Wake device ([123])$", name)
+    if not match and not name:
+        match = re.search(r"wake_device_([123])$", entry.entity_id)
+    if match:
+        return " " + match[1] if match[1] != "1" else ""
+    if name.endswith("Wake Xiaomi BLE") or entry.entity_id.endswith("wake_xiaomi_ble"):
+        return ""
+    return None
+
+
 def target(hass, button):
+    if not button:
+        return None
     registry = er.async_get(hass)
     entry = registry.async_get(button)
     if not entry or entry.platform != "esphome" or not entry.device_id:
         return None
+    suffix = slot_suffix(entry)
+    if suffix is None:
+        return None
+    key = "eddie_wake_target" + suffix.replace(" ", "_")
     matches = [
         e.entity_id
         for e in er.async_entries_for_device(registry, entry.device_id)
@@ -114,9 +132,11 @@ def target(hass, button):
         and e.platform == "esphome"
         and not e.disabled
         and (
-            e.original_name == "Eddie wake target"
-            or e.entity_id.endswith("_eddie_wake_target")
-            or e.entity_id == "text.eddie_wake_target"
+            e.original_name == "Eddie wake target" + suffix
+            or (
+                not e.original_name
+                and (e.entity_id.endswith("_" + key) or e.entity_id == "text." + key)
+            )
         )
     ]
     return matches[0] if len(matches) == 1 else None

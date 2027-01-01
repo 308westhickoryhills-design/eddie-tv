@@ -1,0 +1,277 @@
+# Include as an ESPHome package on a dedicated ESP32 (ESP-IDF).
+# Keep the node's encrypted API, Wi-Fi, OTA, and logger in its main YAML.
+external_components:
+  - source: github://dckiller51/esphome-xiaomi-ble-wake@v0.1.0
+    components: [xiaomi_ble_wake]
+
+esp32_ble:
+  id: eddie_radio
+
+xiaomi_ble_wake:
+  id: eddie_ble
+  duration: 8s
+  connectable: false
+
+globals:
+  - id: active_slot
+    type: int
+    initial_value: '0'
+  - id: pending
+    type: bool
+    initial_value: 'false'
+  - id: busy
+    type: bool
+    initial_value: 'false'
+  - id: pairs
+    type: std::array<std::string, 3>
+  - id: starts
+    type: uint32_t
+    initial_value: '0'
+
+esphome:
+  # Reserved GAP callback slot on this dedicated ESPHome 2026.12 node.
+  build_flags:
+    - -DESPHOME_ESP32_BLE_GAP_EVENT_HANDLER_COUNT=1
+  on_boot:
+    # Before the external component's BUS setup and the Bluetooth stack.
+    - priority: 1100
+      then:
+        - lambda: |-
+            // A software restart changes the radio identity. Consume the request before sending.
+            uint32_t selected = 0;
+            auto pref = global_preferences->make_preference<uint32_t>(0x45545640u, true);
+            if (pref.load(&selected) && (selected & 3u) < 3u) {
+              id(active_slot) = selected & 3u;
+              if (selected & 4u) {
+                selected &= 3u;
+                id(pending) = pref.save(&selected) && global_preferences->sync() && esp_reset_reason() == ESP_RST_SW;
+              }
+            }
+            for (int i=0; i<3; ++i) {
+              std::array<uint64_t, 2> pair{};
+              auto record = global_preferences->make_preference<decltype(pair)>(0x45545631u+i, true);
+              if (!record.load(&pair) || pair[0] == pair[1]) continue;
+              if (std::any_of(pair.begin(), pair.end(), [](uint64_t mac) {
+                return !mac || mac >= 0xFFFFFFFFFFFFULL || mac == 0x020000000000ULL;
+              })) continue;
+              char buf[37];
+              for (int n=0;n<2;++n)
+                for (int k=0;k<6;++k)
+                  snprintf(buf+18*n+3*k,4,"%02X%c",unsigned((pair[n]>>(40-8*k))&255),k==5 ? (n?'\0':'|') : ':');
+              id(pairs)[i]=buf;
+              if (i==id(active_slot)) {
+                id(eddie_ble).set_tv_mac(pair[0]);
+                id(eddie_ble).set_remote_mac(pair[1]);
+              }
+            }
+    - priority: -100
+      then:
+        - lambda: |-
+            id(eddie_radio).add_gap_event_callback([](esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *param) {
+              if (!param || !id(wake_once).is_running() || event != ESP_GAP_BLE_ADV_START_COMPLETE_EVT) return;
+              int i=id(active_slot);
+              bool ok=param->adv_start_cmpl.status == ESP_BT_STATUS_SUCCESS;
+              if (ok) std::array{id(eddie_starts1),id(eddie_starts2),id(eddie_starts3)}[i]->publish_state(++id(starts));
+              std::array{id(eddie_last1),id(eddie_last2),id(eddie_last3)}[i]->publish_state(ok ? "Started" : "Failed");
+            });
+        - wait_until:
+            condition:
+              lambda: return id(eddie_radio).is_active() || id(eddie_radio).is_failed();
+            timeout: 12s
+        - lambda: |-
+            for (int i=0;i<3;++i) {
+              auto &pair=id(pairs)[i];
+              char status[32]="Unassigned";
+              if (!pair.empty()) {
+                if (i==id(active_slot) && (!id(eddie_radio).is_active() || id(eddie_radio).is_failed() ||
+                    id(eddie_ble).is_failed() || !id(eddie_ble).is_configured() ||
+                    pair!=id(eddie_ble).tv_mac_str()+"|"+id(eddie_ble).remote_mac_str())) {
+                  pair.clear();
+                  strcpy(status,"BLE setup failed");
+                } else {
+                  uint32_t token=2166136261u;
+                  for (unsigned char c: pair) token=(token^c)*16777619u;
+                  snprintf(status,sizeof(status),"Ready %08X",(unsigned)token);
+                }
+              }
+              std::array{id(eddie_target1),id(eddie_target2),id(eddie_target3)}[i]->publish_state(status);
+              std::array{id(eddie_status1),id(eddie_status2),id(eddie_status3)}[i]->publish_state(pair.empty()?status:"Ready");
+            }
+            if (id(pending)) id(wake_once).execute(id(active_slot));
+
+sensor:
+  - platform: wifi_signal
+    name: Eddie wake WiFi
+    entity_category: diagnostic
+    update_interval: 60s
+  - platform: template
+    name: Eddie BLE starts
+    id: eddie_starts1
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    name: Eddie BLE starts 2
+    id: eddie_starts2
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    name: Eddie BLE starts 3
+    id: eddie_starts3
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: never
+
+text_sensor:
+  - platform: template
+    name: Eddie last broadcast
+    id: eddie_last1
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    id: eddie_status1
+    name: "Eddie wake status"
+    icon: mdi:bluetooth
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    name: Eddie last broadcast 2
+    id: eddie_last2
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    id: eddie_status2
+    name: "Eddie wake status 2"
+    icon: mdi:bluetooth
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    name: Eddie last broadcast 3
+    id: eddie_last3
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    id: eddie_status3
+    name: "Eddie wake status 3"
+    icon: mdi:bluetooth
+    entity_category: diagnostic
+    update_interval: never
+
+text:
+  - platform: template
+    id: eddie_target1
+    name: "Eddie wake target"
+    icon: mdi:bluetooth-connect
+    entity_category: config
+    mode: password
+    min_length: 0
+    max_length: 35
+    optimistic: false
+    set_action:
+      - lambda: id(assign_target).execute(0, x);
+  - platform: template
+    id: eddie_target2
+    name: "Eddie wake target 2"
+    icon: mdi:bluetooth-connect
+    entity_category: config
+    mode: password
+    min_length: 0
+    max_length: 35
+    optimistic: false
+    set_action:
+      - lambda: id(assign_target).execute(1, x);
+  - platform: template
+    id: eddie_target3
+    name: "Eddie wake target 3"
+    icon: mdi:bluetooth-connect
+    entity_category: config
+    mode: password
+    min_length: 0
+    max_length: 35
+    optimistic: false
+    set_action:
+      - lambda: id(assign_target).execute(2, x);
+script:
+  - id: assign_target
+    parameters:
+      i: int
+      x: string
+    then:
+      - lambda: |-
+          if (id(busy) || id(wake_once).is_running() || x.size() != 35 ||
+              x[17] != '|' || x == id(pairs)[i]) return;
+          std::array<uint64_t, 2> pair{};
+          for (size_t n = 0; n < 2; n++) {
+            for (size_t i = 0; i < 17; i++) {
+              const char c = x[18*n+i];
+              if (i%3 == 2) { if (c != ':') return; continue; }
+              if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'))) return;
+              pair[n] = (pair[n] << 4) | (c <= '9' ? c-'0' : c-'A'+10);
+            }
+            if (!pair[n] || pair[n] == 0xFFFFFFFFFFFFULL || pair[n] == 0x020000000000ULL) return;
+          }
+          if (pair[0] == pair[1]) return;
+          auto pref = global_preferences->make_preference<decltype(pair)>(0x45545631u+i, true);
+          if (!pref.save(&pair) || !global_preferences->sync()) {
+            std::array{id(eddie_target1),id(eddie_target2),id(eddie_target3)}[i]->publish_state("Storage error");
+            std::array{id(eddie_status1),id(eddie_status2),id(eddie_status3)}[i]->publish_state("Storage error");
+            return;
+          }
+          id(busy)=true;
+          uint32_t selected=i;
+          auto selection=global_preferences->make_preference<uint32_t>(0x45545640u,true);
+          if (!selection.save(&selected) || !global_preferences->sync()) {
+            std::array{id(eddie_status1),id(eddie_status2),id(eddie_status3)}[i]->publish_state("Storage error");
+            return;
+          }
+          std::array{id(eddie_target1),id(eddie_target2),id(eddie_target3)}[i]->publish_state("Restarting");
+          id(eddie_restart).execute();
+  - id: eddie_restart
+    mode: single
+    then:
+      - delay: 1s
+      - lambda: App.safe_reboot();
+  - id: wake_once
+    mode: single
+    parameters:
+      i: int
+    then:
+      - lambda: |-
+          if (id(busy) || id(pairs)[i].empty()) return;
+          if (i!=id(active_slot)) {
+            uint32_t selected=4u+i;
+            auto selection=global_preferences->make_preference<uint32_t>(0x45545640u,true);
+            if (!selection.save(&selected) || !global_preferences->sync()) {
+              std::array{id(eddie_status1),id(eddie_status2),id(eddie_status3)}[i]->publish_state("Storage error");
+              return;
+            }
+            id(busy)=true;
+            std::array{id(eddie_status1),id(eddie_status2),id(eddie_status3)}[i]->publish_state("Switching device");
+            id(eddie_restart).execute();
+            return;
+          }
+          if (!id(eddie_radio).is_active() || id(eddie_ble).is_failed()) return;
+          std::array{id(eddie_last1),id(eddie_last2),id(eddie_last3)}[i]->publish_state("Unconfirmed");
+          std::array{id(eddie_status1),id(eddie_status2),id(eddie_status3)}[i]->publish_state("Wake requested");
+          id(eddie_ble).wake();
+      - delay: 10s
+      - lambda: |-
+          if (!id(busy) && !id(pairs)[i].empty()) std::array{id(eddie_status1),id(eddie_status2),id(eddie_status3)}[i]->publish_state("Ready");
+
+button:
+  - platform: template
+    name: "Wake device 1"
+    icon: mdi:power
+    on_press:
+      - lambda: id(wake_once).execute(0);
+  - platform: template
+    name: "Wake device 2"
+    icon: mdi:power
+    on_press:
+      - lambda: id(wake_once).execute(1);
+  - platform: template
+    name: "Wake device 3"
+    icon: mdi:power
+    on_press:
+      - lambda: id(wake_once).execute(2);

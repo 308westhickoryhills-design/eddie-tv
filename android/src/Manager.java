@@ -198,7 +198,7 @@ public final class Manager extends Tools {
         String state=!e.enabled?"Disabled":e.hidden?"Hidden in Eddie":e.favorite?"Favorite":"Visible";
         put(detail,label(state+"    /    "+(e.index<0?"Android changes protected":"Optional app"),14,e.enabled?MINT:AMBER),20,109,460,24);
         String why=e.index<0?"You can manage this tile in Eddie. System changes are unavailable here.":ControlGate.DETAILS[e.index];
-        if(e.pkg.equals(KeyRoute.TV_PLUS))why="Keep Xiaomi TV+ enabled for the TV button redirect to TiviMate. Hiding the tile is fine.";
+        if(e.pkg.equals(KeyRoute.TV_PLUS))why="Keep TV+ enabled for the TV button redirect to TiviMate. Hiding the tile is fine.";
         if(e.pkg.equals("com.android.tv.settings")||e.pkg.equals("com.android.settings"))why="The cog always opens Android Settings, even when this tile is hidden.";
         boolean change=ControlGate.canChange(e.pkg,e.flag,e.enabled,records(this).getInt(e.pkg,-1),isFavorite(this,e.pkg)||e.favorite,home);
         if(e.index>=0&&!change){

@@ -173,7 +173,7 @@ script:
 
 button:
   - platform: template
-    name: "Wake Xiaomi BLE"
+    name: "Wake device 1"
     icon: mdi:power
     on_press:
       - script.execute: wake_once

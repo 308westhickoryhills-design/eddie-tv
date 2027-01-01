@@ -14,7 +14,7 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
-from . import DOMAIN
+from . import DOMAIN, discovery
 from .config_flow import FIELDS, source
 
 WINDOW = 90
@@ -43,7 +43,7 @@ class Room(RestoreSensor):
             name="Eddie TV " + self.room,
             manufacturer="Eddie TV",
             model="Room controller",
-            sw_version="0.13.1",
+            sw_version="0.14.0",
         )
         self.health = {}
         self.issue = None
@@ -65,7 +65,7 @@ class Room(RestoreSensor):
             and last.attributes.get("bindings", {}).get("remote") == self.cfg["remote"]
             and (
                 last.attributes["bindings"].get("wake_button")
-                == self.cfg["wake_button"]
+                == self.cfg.get("wake_button")
             )
         ):
             self.history = list(last.attributes.get("recent_wakes", []))[:10]
@@ -115,6 +115,12 @@ class Room(RestoreSensor):
             )
             if not entity or not entity.device_id:
                 continue
+            if anchor == "wake_button":
+                suffix = discovery.slot_suffix(entity) or ""
+                labels = {
+                    k if k == "Eddie wake WiFi" else k + suffix: v
+                    for k, v in labels.items()
+                }
             for item in er.async_entries_for_device(registry, entity.device_id):
                 if item.platform != entity.platform or item.original_name not in labels:
                     continue
@@ -127,12 +133,16 @@ class Room(RestoreSensor):
                         else ""
                     )
         issue = None
-        if self.value("wake_button") in ("unavailable", "missing"):
+        if self.cfg.get("wake_button") and self.value("wake_button") in (
+            "unavailable",
+            "missing",
+        ):
             issue = "ESP32 offline. Check power and Wi-Fi."
         elif health.get("ESP32 assignment") in (
             "Unassigned",
             "Storage error",
             "Bluetooth unavailable",
+            "BLE setup failed",
             "Target mismatch or BLE setup failed",
         ):
             issue = "Check ESP32 assignment and Bluetooth in ESPHome."
@@ -188,7 +198,10 @@ class Room(RestoreSensor):
             return "waking"
         if self.value("remote") == "on":
             return "connected"
-        if self.value("wake_button") in ("unavailable", "missing"):
+        if self.cfg.get("wake_button") and self.value("wake_button") in (
+            "unavailable",
+            "missing",
+        ):
             return "wake_offline"
         if self.value("remote") == "off":
             return "standby"
@@ -256,7 +269,7 @@ class Room(RestoreSensor):
         if old and new and old.state == new.state:
             return
         if (
-            key == self.cfg["wake_button"]
+            key == self.cfg.get("wake_button")
             and old
             and new
             and old.state != "unavailable"
@@ -281,7 +294,7 @@ class Room(RestoreSensor):
                 self.settling = None
         if key in (
             self.cfg["remote"],
-            self.cfg["wake_button"],
+            self.cfg.get("wake_button"),
             self.cfg.get("adb_entity"),
         ):
             self.async_write_ha_state()

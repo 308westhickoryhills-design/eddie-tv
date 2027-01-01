@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Connect an Eddie TV room",
-        "description": "Select the Android TV Remote and Wake Xiaomi BLE button for this room. For direct control, leave the ADB media player blank. Disable old Eddie MQTT control automations first. Leave the wake script blank for built-in wake.",
+        "description": "Select the Android TV Remote for this room. An ESP32 wake button is optional. Use a separate button for each device. For direct control, leave the ADB media player blank. Disable old Eddie MQTT control automations first. Leave the wake script blank for built-in wake.",
         "data": {
           "room": "Room name",
           "remote": "Android TV Remote",
@@ -14,11 +14,11 @@
           "volume_entity": "Volume control override",
           "wake_script": "Existing background wake script",
           "auto_launch": "Open Eddie TV after wake",
-          "native_adb": "Use direct ADB and search for a Xiaomi box"
+          "native_adb": "Use direct ADB and search for an Android TV device"
         }
       },
       "discover": {
-        "title": "Find your Xiaomi",
+        "title": "Find your Android TV device",
         "description": "Match the IP on the TV’s Wireless debugging screen. For an existing room, select the same IP to reuse the saved pairing for wake setup. Only open Pair device with pairing code for a new pairing.\n\nWake button · {button}\n\nESP32 target · {status}\n\nLeave programming off to keep your current wake settings.",
         "data": {
           "box": "TV box",
@@ -38,7 +38,7 @@
       },
       "confirm": {
         "title": "Confirm room setup",
-        "description": "Verified Xiaomi at {host}. {target}\n\nIf programming wake, allow up to 45 seconds for the ESP32 to reconnect.",
+        "description": "Verified device at {host}. {target}\n\nIf programming wake, allow up to 45 seconds for the ESP32 to reconnect.",
         "data": {
           "remote": "Paired remote to use for wake"
         }
@@ -57,16 +57,16 @@
       "missing_esp": "Check that the selected ESPHome button and Eddie wake target belong to the same online ESP32. You can also leave programming off.",
       "local_ip": "Enter the box’s private IPv4 address.",
       "adapter": "The box did not report one usable Bluetooth adapter address. Search again and skip wake programming to keep your current setup.",
-      "no_remote": "No bonded Xiaomi BLE remote found. Pair the original remote on the TV and retry, or search again and skip wake programming.",
+      "no_remote": "No bonded Bluetooth LE remote found. Pair the original remote on the TV and retry, or search again and skip wake programming.",
       "assign_failed": "The ESP32 did not confirm the assignment. Wait for it to reconnect and retry. Check the Eddie wake target entity on that device.",
       "connect_failed": "Could not connect to ADB. Make sure Wireless debugging is ON on the awake TV. Check its current IP and connect port. Leave both temporary fields blank to reuse Eddie’s pairing.",
       "tls_failed": "Android did not establish a secure ADB connection. Check the connect port and paired devices on the TV.",
       "no_port": "No ADB connect port found. Turn on Wireless debugging on the TV and enter the port from its main screen.",
       "identity_read": "ADB connected but could not read the full box identity. Keep the TV awake and retry.",
-      "model_mismatch": "This device does not report MiTV-AFMU0 / twilight. Check the selected IP.",
-      "user_mismatch": "Switch to Android user 0 on the Xiaomi and retry.",
+      "model_mismatch": "This device does not match the paired Android TV identity or report TV support. Check the selected IP.",
+      "user_mismatch": "Switch to Android user 0 on the device and retry.",
       "serial_mismatch": "This box does not match the saved serial number. Check the IP. Pair again only if replacing the box.",
-      "bluetooth_failed": "Xiaomi verified. Reading Bluetooth details failed. Check Bluetooth on the box and retry with both temporary fields blank."
+      "bluetooth_failed": "Device verified. Reading Bluetooth details failed. Check Bluetooth on the box and retry with both temporary fields blank."
     },
     "abort": {
       "already_configured": "Another room already uses these connections. Review the room assignments."
@@ -76,7 +76,7 @@
     "step": {
       "init": {
         "title": "Room connections",
-        "description": "Select the Android TV Remote and Wake Xiaomi BLE button for this room. For direct control, leave the ADB media player blank. Disable old Eddie MQTT control automations first. Leave the wake script blank for built-in wake.",
+        "description": "Select the Android TV Remote for this room. An ESP32 wake button is optional. Use a separate button for each device. For direct control, leave the ADB media player blank. Disable old Eddie MQTT control automations first. Leave the wake script blank for built-in wake.",
         "data": {
           "remote": "Android TV Remote",
           "wake_button": "ESPHome wake button",
@@ -85,7 +85,7 @@
           "volume_entity": "Volume control override",
           "wake_script": "Existing background wake script",
           "auto_launch": "Open Eddie TV after wake",
-          "native_adb": "Use direct ADB and search for a Xiaomi box"
+          "native_adb": "Use direct ADB and search for an Android TV device"
         }
       },
       "pair": {
@@ -100,7 +100,7 @@
         }
       },
       "discover": {
-        "title": "Find your Xiaomi",
+        "title": "Find your Android TV device",
         "description": "Match the IP on the TV’s Wireless debugging screen. For an existing room, select the same IP to reuse the saved pairing for wake setup. Only open Pair device with pairing code for a new pairing.\n\nWake button · {button}\n\nESP32 target · {status}\n\nLeave programming off to keep your current wake settings.",
         "data": {
           "box": "TV box",
@@ -109,7 +109,7 @@
       },
       "confirm": {
         "title": "Confirm room setup",
-        "description": "Verified Xiaomi at {host}. {target}\n\nIf programming wake, allow up to 45 seconds for the ESP32 to reconnect.",
+        "description": "Verified device at {host}. {target}\n\nIf programming wake, allow up to 45 seconds for the ESP32 to reconnect.",
         "data": {
           "remote": "Paired remote to use for wake"
         }
@@ -128,16 +128,16 @@
       "missing_esp": "Check that the selected ESPHome button and Eddie wake target belong to the same online ESP32. You can also leave programming off.",
       "local_ip": "Enter the box’s private IPv4 address.",
       "adapter": "The box did not report one usable Bluetooth adapter address. Search again and skip wake programming to keep your current setup.",
-      "no_remote": "No bonded Xiaomi BLE remote found. Pair the original remote on the TV and retry, or search again and skip wake programming.",
+      "no_remote": "No bonded Bluetooth LE remote found. Pair the original remote on the TV and retry, or search again and skip wake programming.",
       "assign_failed": "The ESP32 did not confirm the assignment. Wait for it to reconnect and retry. Check the Eddie wake target entity on that device.",
       "connect_failed": "Could not connect to ADB. Make sure Wireless debugging is ON on the awake TV. Check its current IP and connect port. Leave both temporary fields blank to reuse Eddie’s pairing.",
       "tls_failed": "Android did not establish a secure ADB connection. Check the connect port and paired devices on the TV.",
       "no_port": "No ADB connect port found. Turn on Wireless debugging on the TV and enter the port from its main screen.",
       "identity_read": "ADB connected but could not read the full box identity. Keep the TV awake and retry.",
-      "model_mismatch": "This device does not report MiTV-AFMU0 / twilight. Check the selected IP.",
-      "user_mismatch": "Switch to Android user 0 on the Xiaomi and retry.",
+      "model_mismatch": "This device does not match the paired Android TV identity or report TV support. Check the selected IP.",
+      "user_mismatch": "Switch to Android user 0 on the device and retry.",
       "serial_mismatch": "This box does not match the saved serial number. Check the IP. Pair again only if replacing the box.",
-      "bluetooth_failed": "Xiaomi verified. Reading Bluetooth details failed. Check Bluetooth on the box and retry with both temporary fields blank."
+      "bluetooth_failed": "Device verified. Reading Bluetooth details failed. Check Bluetooth on the box and retry with both temporary fields blank."
     },
     "abort": {
       "already_configured": "Another room already uses these connections. Review the room assignments."
@@ -145,8 +145,8 @@
   },
   "services": {
     "check": {
-      "name": "Check Xiaomi",
-      "description": "Verify wireless ADB on the Xiaomi.",
+      "name": "Check device",
+      "description": "Verify wireless ADB on the device.",
       "fields": {
         "entity_id": {
           "name": "Room connection"
@@ -154,8 +154,8 @@
       }
     },
     "restart": {
-      "name": "Restart Xiaomi",
-      "description": "Request an immediate reboot of the verified Xiaomi.",
+      "name": "Restart device",
+      "description": "Request an immediate reboot of the verified device.",
       "fields": {
         "entity_id": {
           "name": "Room connection"
@@ -167,7 +167,7 @@
     },
     "ensure_accessibility": {
       "name": "Check or restore Eddie TV shortcut",
-      "description": "Checks the Xiaomi accessibility setting. Repair requires a fresh approval from Eddie TV on the box.",
+      "description": "Checks the device accessibility setting. Repair requires a fresh approval from Eddie TV on the box.",
       "fields": {
         "entity_id": {
           "name": "Room connection"
@@ -192,7 +192,7 @@
     },
     "install_agent": {
       "name": "Install or update Android Agent",
-      "description": "Install the verified signed Eddie TV Agent 0.13.0 on the awake Xiaomi. The launcher may restart.",
+      "description": "Install the verified signed Eddie TV Agent 0.14.0 on the awake device. The launcher may restart.",
       "fields": {
         "entity_id": {
           "name": "Room connection"

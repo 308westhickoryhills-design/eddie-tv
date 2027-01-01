@@ -6,8 +6,8 @@ final class ControlGate {
     static final String[] IDS={"com.mitv.tvhome.atv","com.mitv.gallery","com.google.android.play.games","com.instagram.airwave"};
     static final String[] NAMES={"PatchWall","Gallery","Play Games","Instagram"};
     static final String[] DETAILS={
-        "Xiaomi’s alternate home screen. Its own recommendations and shortcuts may stop.",
-        "Xiaomi’s photo viewer. Photo and slideshow shortcuts may stop.",
+        "The device’s alternate home screen. Its own recommendations and shortcuts may stop.",
+        "The device’s photo viewer. Photo and slideshow shortcuts may stop.",
         "Games that use Play Games sign-in or achievements may be affected.",
         "Instagram’s TV app. Its shortcut and app links may stop."};
     static final int WAIT=1, SENT=2, PASS=3, DONE=4, FAILED=5;
@@ -44,7 +44,7 @@ final class ControlGate {
         tick(now);
         if(uid!=2000||state!=WAIT)return "NO_APPROVAL";
         if(!permitted){cancel(code,"State changed. Open Manage apps again.");return "NO_APPROVAL";}
-        if(pkg.isEmpty()){state=PASS;note="Test passed. MQTT and ADB reached this Xiaomi.";return "ETV_APPS_TEST";}
+        if(pkg.isEmpty()){state=PASS;note="Test passed. MQTT and ADB reached this device.";return "ETV_APPS_TEST";}
         state=SENT;note="ADB received the request. Checking Android…";
         return "ETV_APP_"+index(pkg)+(goal==3?"_OFF":goal==1?"_ON":"_DEFAULT");
     }

@@ -70,7 +70,7 @@ def install(hass):
                 or (mode != "forget" and not unit.awake())
             ):
                 raise HomeAssistantError(
-                    "Wake the Xiaomi and confirm this change directly as an administrator"
+                    "Wake the device and confirm this change directly as an administrator"
                 )
             if mode == "forget":
                 if unit.busy or unit.closed:
@@ -154,7 +154,7 @@ class Unit:
             "last_verified": None,
             "mqtt": "waiting",
             "last_action": "None",
-            "result": "Waiting for Xiaomi",
+            "result": "Waiting for device",
         }
 
     def awake(self):
@@ -303,7 +303,7 @@ class Unit:
             message = (
                 str(err)
                 if isinstance(err, link.Refused)
-                else "ADB operation interrupted. Check the Xiaomi before retrying."
+                else "ADB operation interrupted. Check the device before retrying."
             )
             self.update(
                 status="offline" if self.awake() else "standby",

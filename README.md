@@ -1,16 +1,8 @@
 # Eddie TV
 
-Local launcher, dashboard remote and Bluetooth wake for the Xiaomi TV Box S (3rd Gen). Direct control currently recognizes **MiTV-AFMU0 / twilight** on Android user 0. Tested development target is Android 14.
+Local Android TV and Google TV launcher, Home Assistant remote and optional Bluetooth wake.
 
-**Home Assistant 0.13.1** adds [TV shortcut access on the room card](docs/installation.md#remember-approval-on-the-room-card). Administrators can opt in once per pairing to renew approval after verified Eddie Agent upgrades. Keep Android Agent 0.13.0 and the existing ESP32 firmware.
-
-**0.13.0** adds room-specific MQTT requests, confirmed Agent installation, health notifications, wireless debugging status and ESP32 radio diagnostics. [Upgrade or add a second room](docs/rooms.md).
-
-**Home Assistant 0.12.2** reuses the saved box and last working port during ESP32 setup. If setup fails, Eddie now distinguishes an ADB connection problem from a box identity mismatch or a failed Bluetooth read. [Recover an existing room](docs/Home-Assistant.md#recover-an-existing-room).
-
-**Home Assistant 0.12.1** includes [manual shortcut access review](docs/installation.md#review-restricted-settings) for Xiaomi boxes missing the approval menu. This is optional and defaults to inspection. No Android or ESPHome upgrade is required for a box running the signed Android 0.11.1 or 0.11.2 build.
-
-**Home Assistant 0.12.0** adds setup-time discovery and pairing. Use the same ESPHome package for each room. Choose the box during setup and Eddie will read its Bluetooth address and paired Xiaomi remote, then program the selected ESP32. The physical remote stays paired to the box.
+**0.14.0** adds [multi-room enrollment](docs/rooms.md) and [three wake buttons on one ESP32](esphome/README.md). Pair the Android TV Remote first. Leave ESPHome blank to try network wake from standby. Bluetooth compatibility depends on the receiving device and requires a physical test. Administrator shortcut recovery is described in [TV shortcut access](docs/installation.md).
 
 ## Get started
 
@@ -24,10 +16,10 @@ HACS manages the integration and card. The ESP32 and Android app have separate i
 
 ## Scope
 
-- Each room uses a separate Android TV Remote, ESP32 wake button and direct pairing. Choose a dedicated ESP32 with Bluetooth for each box.
-- Only the first direct room handles Android 0.11.x MQTT control requests. The Android app still uses fixed MQTT topics. Avoid multiple copies of this agent on the same broker until per-room topics are supported.
+- Each room uses a separate Android TV Remote, ESP32 wake button and direct pairing. Up to three rooms can share a dedicated Bluetooth ESP32.
+- Only the first direct room handles Android 0.11.x MQTT control requests. Agents 0.13.0 and later route requests by MQTT ID.
 - Direct ADB is optional for normal navigation and required for automatic ESP32 assignment. It uses temporary TLS connections while the box is reachable. Keep wireless debugging on a trusted local network.
-- The wake component targets compatible Xiaomi firmware. No root access or device owner enrollment is required.
+- The wake component targets a vendor-specific wake format. No root access or device owner enrollment is required.
 
 ## Development
 

@@ -1,4 +1,4 @@
-"""Short-lived wireless debugging sessions for the selected Xiaomi."""
+"""Short-lived wireless debugging sessions for the selected device."""
 
 import hashlib
 import json
@@ -162,9 +162,10 @@ COMPONENT = re.compile(r"[a-zA-Z_][a-zA-Z0-9_.]*/[.]?[a-zA-Z_][a-zA-Z0-9_.$]*")
 
 
 # Only pinned builds qualify. The administrator opts in separately per pairing.
-AGENT_DIGEST = "da08ebde7fcd72fe1ea35cbcd1c761f86d5a7b82dda890be13db13c45533e4d1"
+AGENT_DIGEST = "af0b7e619fdcf21fff3157663e4d06edb48ce2e6b87f4d330f4a8429760698dc"
 APK_VERSIONS = {
-    AGENT_DIGEST: "0.13.0",
+    "da08ebde7fcd72fe1ea35cbcd1c761f86d5a7b82dda890be13db13c45533e4d1": "0.13.0",
+    AGENT_DIGEST: "0.14.0",
     "49dc3a4ea6dbbdc5a7958dc6df312465cc8696f3c11a6feea99e7b206e9dbe2f": "0.11.1",
     "7d27104bae9aff0d1f4d5202a317c45bf492b68c1d41726c3328f6229c3d590f": "0.11.2",
 }
@@ -313,7 +314,7 @@ def ensure_accessibility(client, expires, path=None, record=None):
     if time.monotonic() >= expires:
         return "Shortcut request expired"
     if run(client, CLAIM_SHORTCUT) != "Row: 0 verdict=ETV_SHORTCUT_ONCE":
-        return "Choose Repair once on the Xiaomi"
+        return "Choose Repair once on the device"
     if upgrade:
         if (
             run(client, "am get-current-user") != "0"
@@ -390,10 +391,10 @@ def install_agent(client, expires, config_dir=None):
     """Only the pinned APK. No uninstalls, downgrades, user paths or URL inputs."""
     apk = Path(__file__).with_name("agent.apk")
     if not apk.is_file() and config_dir:
-        apk = config_dir / "Eddie-TV-0.13.0.apk"
+        apk = config_dir / "Eddie-TV-0.14.0.apk"
     if not apk.is_file():
         raise Refused(
-            "Place Eddie-TV-0.13.0.apk in the Home Assistant configuration folder"
+            "Place Eddie-TV-0.14.0.apk in the Home Assistant configuration folder"
         )
     if (
         apk.stat().st_size != 379331
@@ -407,7 +408,7 @@ def install_agent(client, expires, config_dir=None):
 
     current = installed()
     if current == AGENT_DIGEST:
-        return "Agent 0.13.0 already installed"
+        return "Agent 0.14.0 already installed"
     if current is not None and current not in APK_VERSIONS:
         raise Refused(
             "Unrecognized installed Agent. Check its version before updating."
@@ -429,7 +430,7 @@ def install_agent(client, expires, config_dir=None):
                 timeout_s=40,
             )
             if installed() == AGENT_DIGEST:
-                return "Verified Agent 0.13.0 · check MQTT and remote shortcuts"
+                return "Verified Agent 0.14.0 · check MQTT and remote shortcuts"
             if "Failure" in result:
                 raise Refused(
                     "Android declined installation. Keep the current launcher installed."
@@ -477,7 +478,7 @@ def operate(path, last, fallback, action, expires, verify=False):
             except Exception as error:  # noqa: BLE001
                 failed = type(error).__name__
                 _LOGGER.debug(
-                    "Xiaomi %s on port %s failed (%s)",
+                    "device %s on port %s failed (%s)",
                     "identity read" if client else "connection",
                     port,
                     failed,
@@ -487,16 +488,34 @@ def operate(path, last, fallback, action, expires, verify=False):
                 raise Refused(
                     "ADB connected · incomplete identity", reason="identity_read"
                 )
-            if identity[:2] != ["MiTV-AFMU0", "twilight"]:
+            # Pre-0.14 records could only be paired to this exact model.
+            original = ["MiTV-AFMU0", "twilight"]
+            if record.get("serial"):
+                valid = identity[:2] == record.get("product", original)
+            else:
+                valid = (
+                    verify
+                    and all(
+                        v.strip().lower() not in ("", "unknown", "null")
+                        for v in identity[:2]
+                    )
+                    and (
+                        identity[:2] == original
+                        or "feature:android.software.leanback"
+                        in run(client, "pm list features").splitlines()
+                    )
+                )
+            if not valid:
                 raise Refused(
-                    "Unsupported Xiaomi model · check the IP", reason="model_mismatch"
+                    "Android TV identity mismatch · check the IP",
+                    reason="model_mismatch",
                 )
             if identity[2] != "0":
                 raise Refused("Switch to Android user 0", reason="user_mismatch")
             if record.get("serial", identity[3]) != identity[3]:
                 raise Refused("Different box · check the IP", reason="serial_mismatch")
             if record.get("port") != port or not record.get("serial"):
-                record.update(serial=identity[3], port=port)
+                record.update(serial=identity[3], port=port, product=identity[:2])
                 store(path, record)
             if action in (
                 "shortcut_inspect",
@@ -518,12 +537,12 @@ def operate(path, last, fallback, action, expires, verify=False):
                     ).strip()
                 except Exception as error:
                     raise Refused(
-                        "Verified Xiaomi · Bluetooth read failed",
+                        "Verified device · Bluetooth read failed",
                         reason="bluetooth_failed",
                     ) from error
                 return port, details
             if action == "check":
-                return port, "Verified Xiaomi · user 0"
+                return port, "Verified device · user 0"
             if action == "ensure_accessibility":
                 return port, ensure_accessibility(client, expires, path, record)
             command = approved(client, action, expires)

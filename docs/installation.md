@@ -21,11 +21,11 @@ If the countdown expires, check **Last control** in the dashboard. If Android li
 
 ## Review restricted settings
 
-If the Xiaomi has no **Allow restricted settings** menu and the shortcut turns off immediately, update the Home Assistant integration to 0.12.1 or later and restart Home Assistant. Leave the box awake. This action is for an administrator of the paired box who trusts the installed agent.
+If the device has no **Allow restricted settings** menu and the shortcut turns off immediately, update the Home Assistant integration to 0.12.1 or later and restart Home Assistant. Leave the box awake. This action is for an administrator of the paired box who trusts the installed agent.
 
 1. In **Developer Tools → Actions**, select **Eddie TV: Review shortcut access** (`eddie_tv.shortcut_access`). Select the room's **Connection** sensor. Run **Inspect** with confirmation off. Read the result in the action response or the dashboard's **Last control** field.
 2. For **allow**, go straight to Android Accessibility. For **deny** or **ignore** on a verified Eddie build, decide whether to change the restriction. **Allow** changes the Android restricted-settings policy for the entire Eddie TV Agent package on user 0. It persists until changed or reset. It does not enable the accessibility service. If you choose to proceed, select **Allow**, turn on **Confirm change** and perform the action once. Wait for a verified result.
-3. On the Xiaomi, open **Accessibility → Eddie TV shortcut**. Review the permission to receive remote key events. If you consent, turn it on. Check for **Service connected** in Home & remote. Test the physical TV button. On Android 0.11.1 use **Refresh MQTT** to update the card.
+3. On the device, open **Accessibility → Eddie TV shortcut**. Review the permission to receive remote key events. If you consent, turn it on. Check for **Service connected** in Home & remote. Test the physical TV button. On Android 0.11.1 use **Refresh MQTT** to update the card.
 4. For an unknown result, an unrecognized APK or an unconfirmed change, stop and check the result before retrying. The card can remember approval for future verified upgrades as described above. The supported APK hashes are in [VERIFY.md](VERIFY.md).
 5. To undo, turn off **Restore after updates** and the shortcut on the TV first. Choose **Restore prior restriction** with confirmation on in Home Assistant. This uses the restriction saved with this pairing. Removing or replacing the pairing may remove that record.
 
@@ -40,7 +40,7 @@ When the shortcut is disconnected, a warning appears below Media Room after abou
 
 ## Command and scope
 
-Agent 0.13.0 publishes a fixed request on `eddie_tv/<id>/shortcut_request`. The controller verifies the paired Xiaomi for that room and foreground user 0, checks the existing list and Android policy, and requires a fresh single-use grant from the app before writing. It adds only home.eddie.tv.pilot/.Shortcut, preserves the other entries and reads the list again. It stops if the list changes before the final check. The repair never toggles the global accessibility switch. Only the verified upgrade case described above can renew restricted-settings approval automatically. The Android service connection is the final confirmation. Remote shortcuts on the HA dashboard follow the existing MQTT diagnostic updates, which can lag by a minute.
+Agent 0.13.0 publishes a fixed request on `eddie_tv/<id>/shortcut_request`. The controller verifies the paired device for that room and foreground user 0, checks the existing list and Android policy, and requires a fresh single-use grant from the app before writing. It adds only home.eddie.tv.pilot/.Shortcut, preserves the other entries and reads the list again. It stops if the list changes before the final check. The repair never toggles the global accessibility switch. Only the verified upgrade case described above can renew restricted-settings approval automatically. The Android service connection is the final confirmation. Remote shortcuts on the HA dashboard follow the existing MQTT diagnostic updates, which can lag by a minute.
 
 The room card supplies the correct Connection sensor automatically. For optional read-only inspection in Developer Tools, replace the example ID with the Connection sensor from the selected Eddie TV device.
 

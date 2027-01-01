@@ -1,4 +1,4 @@
-// Eddie TV • Home Assistant card 0.13.1 • MIT
+// Eddie TV • Home Assistant card 0.14.0 • MIT
 // Direct control shares the paired room with the Agent.
 (() => {
 'use strict';
@@ -137,7 +137,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
 <div class="row" id="media"></div><div class="row" id="volume"></div>
 <form><input aria-label="Text for TV" placeholder="Type in a TV search field" autocomplete="off"><button id="send" type="submit">Send</button></form>
 <div id="apps"></div>
-<details><summary>Connection &amp; diagnostics <small>v0.13.1</small></summary>
+<details><summary>Connection &amp; diagnostics <small>v0.14.0</small></summary>
 <div id="journal"></div><dl></dl>
 <section id="shortcutPanel" hidden>
 <strong>TV shortcut access</strong>
@@ -146,7 +146,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
 <output id="accessResult" aria-live="polite"></output>
 </section>
 <div id="tools"></div>
-<div id="confirm" hidden>Restart this TV box now? Playback will stop.<div><button id="cancel">Cancel</button><button id="yes">Restart now</button></div></div>
+<div id="confirm" hidden>Restart this device now? Playback will stop.<div><button id="cancel">Cancel</button><button id="yes">Restart now</button></div></div>
 <pre id="history" hidden></pre><pre id="result" hidden></pre></details>
 </main>
 </ha-card>`;
@@ -157,7 +157,7 @@ class EddieRemote extends HTMLElement {
  setConfig(config){
   const cfg={...config,remote:config.remote||config.android_tv_remote_entity};
   for(const [k,d] of Object.entries({remote:'remote',wake_button:'button',adb_entity:cfg.adb_provider==='eddie_tv'?'sensor':'media_player',volume_entity:'media_player',mqtt_uptime:'sensor',wake_script:'script'})){
-   if(k!=='remote' && k!=='wake_button' && !cfg[k])continue;
+   if(k!=='remote' && !cfg[k])continue;
    if(typeof cfg[k]!=='string'||cfg[k].split('.')[0]!==d||!/^\w+\.\w+$/.test(cfg[k]))throw Error('Set '+k+' to a '+d+' entity ID.');
   }
   if(cfg.apps && (typeof cfg.apps!=='object'||Array.isArray(cfg.apps)||Object.values(cfg.apps).some(x=>typeof x!=='string'||!x)))throw Error('apps must map button names to activity links.');
@@ -188,8 +188,8 @@ class EddieRemote extends HTMLElement {
   };
   this.$('#tools').append(this.make('Refresh MQTT','',()=>this.press(this.mqttRefresh),'refresh'),
     this.make('ADB check','',()=>this.diagnostics(),'check'),
-    this.make('Reboot box','',()=>this.confirm(true),'restart'));
-  if(cfg.adb_provider==='eddie_tv')this.$('#tools').append(this.make('Install Agent 0.13.0','',()=>this.installAgent(),'agent'));
+    this.make('Reboot device','',()=>this.confirm(true),'restart'));
+  if(cfg.adb_provider==='eddie_tv')this.$('#tools').append(this.make('Install Agent 0.14.0','',()=>this.installAgent(),'agent'));
   this.$('#inspectAccess').onclick=()=>this.shortcutAccess('inspect');
   this.$('#remember').onclick=()=>this.shortcutAccess('remember');
   this.$('#forget').onclick=()=>this.shortcutAccess('forget');
@@ -253,7 +253,7 @@ class EddieRemote extends HTMLElement {
        this.adb?.state==='unavailable'&&['off','unavailable'].includes(r),
    decided:false,tries:1,ackedAt:0,remoteState:r,adbState:this.adb?.state};
   this.note('Remote '+(r||'missing')+' · ADB '+(this.adb?.state||'missing'));
-  this.note(this.c.wake_script?'Wake script requested':'BLE request 1');
+  this.note(this.c.wake_script?'Wake script requested':this.c.wake_button?'BLE request 1':'Android Remote wake');
  }
  observeWake(now){
   const w=this.trial, r=this.h.states[this.c.remote]?.state, a=this.adb?.state;
@@ -271,7 +271,7 @@ class EddieRemote extends HTMLElement {
   }
   if(this.h.connected===false||!pressable(this.h.states[this.c.wake_button])||
      document.hidden||!this.isConnected)w.canRetry=false;
-  if(w.decided||!this.sent||!w.ackedAt||this.c.wake_script)return;
+  if(!this.c.wake_button||w.decided||!this.sent||!w.ackedAt||this.c.wake_script)return;
   const since=now-w.ackedAt;
   if(since<12000)return;
   w.decided=true;
@@ -304,7 +304,8 @@ class EddieRemote extends HTMLElement {
   let ok;
   if(on)ok=await this.call('remote','turn_off',{entity_id:c.remote});
   else if(c.wake_script)ok=await this.call('script','turn_on',{entity_id:c.wake_script});
-  else ok=await this.press(c.wake_button);
+  else if(c.wake_button)ok=await this.press(c.wake_button);
+  else ok=await this.call('remote','turn_on',{entity_id:c.remote});
   if(op!==this.op)return;
   if(!ok){this.finish(this.$('#notice').textContent);return}
   if(!on){
@@ -340,7 +341,7 @@ class EddieRemote extends HTMLElement {
    if(age>120000){this.finish('Restart unconfirmed. Check MQTT uptime before trying again.');return true}
   }else if(this.phase==='sleep'){
    if(this.sent&&!this.on&&age>=4500){this.finish();return true}
-   if(age>20000){this.finish('Sleep unconfirmed. Check the Xiaomi before retrying.');return true}
+   if(age>20000){this.finish('Sleep unconfirmed. Check the device before retrying.');return true}
   }else{
    // Do not issue a late request if a sleeping browser resumes after the deadline.
    if(age>=90000){
@@ -377,7 +378,7 @@ class EddieRemote extends HTMLElement {
   finally{this.accessBusy=false;this.update()}
  }
  async installAgent(){
-  if(this.installing||!this.on||!this.h.user?.is_admin||!window.confirm('Install the signed Eddie TV Agent 0.13.0 in '+this.c.name+'? The launcher may restart.'))return;
+  if(this.installing||!this.on||!this.h.user?.is_admin||!window.confirm('Install the signed Eddie TV Agent 0.14.0 in '+this.c.name+'? The launcher may restart.'))return;
   const box=this.$('#result');this.installing=true;box.hidden=false;box.textContent='Transferring and checking Agent…';
   try{
    const r=await this.h.callWS({type:'call_service',domain:'eddie_tv',service:'install_agent',service_data:{entity_id:this.c.room_sensor,confirm:true},return_response:true});
@@ -404,8 +405,7 @@ class EddieRemote extends HTMLElement {
   const map={},anchor=this.c.mqtt_uptime;
   const candidates=new Set();
   for(const [key,d] of Object.entries(devices)){
-   if(d.manufacturer==='Xiaomi'&&d.model==='TV Box S (3rd Gen)'&&
-     (d.identifiers||[]).some(([domain,id])=>domain==='mqtt'&&/^eddie_[a-f0-9]{12}$/i.test(id)))candidates.add(key);
+   if((d.identifiers||[]).some(([domain,id])=>domain==='mqtt'&&/^eddie_[a-f0-9]{12}$/i.test(id)))candidates.add(key);
   }
   const ids=Object.keys(states).filter(id=>/^(sensor|button)\./.test(id));
   const name=id=>slug(states[id]?.attributes.friendly_name);
@@ -461,7 +461,7 @@ class EddieRemote extends HTMLElement {
    const li=add(ol,'li',date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),good?'':'unknown');
    add(li,'span',r.requests+'× · '+(good?'Ready in '+r.seconds+'s':'Unconfirmed'));
   }
-  add(panel,'p','Tracks Home Assistant button requests and Android Remote. Projector power is unverified.');
+  add(panel,'p','Tracks Home Assistant button requests and Android Remote. Display power is unverified.');
  }
 
  renderDiagnostics(){
@@ -469,7 +469,7 @@ class EddieRemote extends HTMLElement {
   const states=this.h.states,button=states[this.c.wake_button];
   const map=this.discover(),rows=[
    ['Android Remote',states[this.c.remote]?.state||'Missing'],
-   ['ESP32 wake',pressable(button)?'Available':button?'Offline':'Missing'],
+   ['ESP32 wake',pressable(button)?'Available':button?'Offline':this.c.wake_button?'Missing':'Not configured'],
    ['ADB',this.direct?(this.info.status||'waiting'):this.adb?.state||(this.c.adb_entity?'Missing':'Not set')],
    ['ADB integration',this.direct?'Eddie TV':this.c.adb_provider==='adb_mdns'?'ADB mDNS':this.c.adb_entity?'Home Assistant':'None']
   ];
@@ -481,7 +481,7 @@ class EddieRemote extends HTMLElement {
     const enabled=d.shortcut_updates===true;
     const active=this.on&&d.status==='online';
     const busy=!!(this.phase||this.accessBusy||this.installing||this.checking);
-    const description=d.shortcut_updates===undefined?'Update the Eddie TV integration to 0.13.1 and restart Home Assistant.':
+    const description=d.shortcut_updates===undefined?'Update the Eddie TV integration to 0.14.0 and restart Home Assistant.':
      (enabled?'Remembered for verified Eddie updates. On the TV, enable Restore after updates.':'Allow once here, then turn on Eddie TV shortcut in Accessibility and Restore after updates in Home & remote.');
     const label=this.$('#approvalState');
     const hint=description+(active?'':' Wake the TV and check ADB.');
@@ -493,7 +493,7 @@ class EddieRemote extends HTMLElement {
    }
    const install=this.$('#agent');
    if(install){
-    install.hidden=!this.h.user?.is_admin||states[map['Agent version']]?.state==='0.13.0';
+    install.hidden=!this.h.user?.is_admin||states[map['Agent version']]?.state==='0.14.0';
     install.disabled=!!this.phase||!this.on||this.installing||d.status!=='online';
    }
    const health=states[this.c.room_sensor]?.attributes?.health;
@@ -533,15 +533,15 @@ class EddieRemote extends HTMLElement {
   const s=this.h.states[this.c.remote],on=this.on,busy=!!this.phase;
   const b=this.$('#power'),status=this.$('#state'),active=s?.attributes.current_activity;
   const app=Object.hasOwn(labels,active)?labels[active]:active;
-  const wake=this.c.wake_script?available(this.h.states[this.c.wake_script]):pressable(this.h.states[this.c.wake_button]);
+  const wake=this.c.wake_script?available(this.h.states[this.c.wake_script]):this.c.wake_button?pressable(this.h.states[this.c.wake_button]):s?.state==='off';
   b.disabled=busy||this.pending()||(!on&&!wake);b.classList.toggle('awake',on);
-  b.title=on?'Sleep Xiaomi':'Wake Xiaomi';b.setAttribute('aria-label',b.title);
+  b.title=on?'Sleep device':'Wake device';b.setAttribute('aria-label',b.title);
   let state=on?(app||'Connected'):!s?'Remote entity missing':!wake?'Wake control offline':
     s.state==='off'?'Standby · tap power to wake':'Remote offline · tap power to wake';
   if(this.phase==='wake'){
    const sec=Math.floor((Date.now()-this.started)/1000);
    state=this.launching?'Opening Eddie TV…':on?'Remote connected…':
-     (this.trial.seen?'Waiting for Remote':this.trial.tries===2?'Wake retry':'Waking Xiaomi')+' · '+sec+'s';
+     (this.trial.seen?'Waiting for Remote':this.trial.tries===2?'Wake retry':'Waking device')+' · '+sec+'s';
   }
   if(!busy&&this.pending())state='Wake already requested';
   if(this.phase==='sleep')state='Going to sleep…';

@@ -28,7 +28,7 @@ final class RestartGate {
     synchronized String claim(int uid,long now){
         if(uid!=2000||!pending(now))return "NO_APPROVAL";
         pending=false;
-        result=restart?"ADB received approval · awaiting restart":"Test passed · MQTT and ADB reached this Xiaomi";
+        result=restart?"ADB received approval · awaiting restart":"Test passed · MQTT and ADB reached this device";
         return restart?"ETV_RESTART_ONCE":"ETV_TEST_OK";
     }
 }

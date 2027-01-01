@@ -46,7 +46,7 @@ def update_tests():
             patch.object(Path, "read_bytes", return_value=b"fixture"),
         ):
             try:
-                assert "0.13.0" in link.install_agent(client, time.monotonic() + 60)
+                assert "0.14.0" in link.install_agent(client, time.monotonic() + 60)
                 assert mode in ("new", "old", "same")
             except link.Refused:
                 assert mode in ("unknown", "corrupt", "wrong_user", "timeout")
@@ -71,12 +71,16 @@ def check():
         ports = []
         commands = []
         closes = []
+        fresh = path.read_bytes()
+        features = ""
         ident = "MiTV-AFMU0\ntwilight\n0\nunit-one"
         token = "ETV_APPS_TEST"
 
         class Box:
             def shell(self, cmd, **kw):
                 commands.append(cmd)
+                if cmd == "pm list features":
+                    return features
                 if cmd == link.IDENTIFY:
                     return ident
                 if "bluetooth_manager" in cmd:
@@ -156,6 +160,25 @@ def check():
                     raise AssertionError("wrong identity accepted")
             assert commands[total:] == [link.IDENTIFY] * 4
             assert len(closes) == ports.count(41234)
+            path.write_bytes(fresh)
+            ident = "Chromecast HD\nsample-device\n0\nunit-new"
+            try:
+                go("check", True)
+            except link.Refused as exc:
+                assert exc.reason == "model_mismatch"
+            else:
+                raise AssertionError("unverified TV accepted")
+            features = "feature:android.software.leanback"
+            assert go("check", True)[0] == 41234
+            features = ""
+            assert go("check")[0] == 41234
+            ident = "Chromecast HD\nchanged\n0\nunit-new"
+            try:
+                go("restart")
+            except link.Refused as exc:
+                assert exc.reason == "model_mismatch"
+            else:
+                raise AssertionError("changed product accepted")
         print(
             "Pair form key generation, changing ports, identity, grants, all 12 app operations, no replay and socket close passed"
         )

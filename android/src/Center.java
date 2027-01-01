@@ -56,7 +56,7 @@ public final class Center extends Tools {
     }
     private final Runnable expire=()->{
         stopLearning();
-        note.setText(lastIssue.isEmpty()?"No TV key reached Eddie. If Xiaomi TV+ opens, try TV+ redirect.":lastIssue);
+        note.setText(lastIssue.isEmpty()?"No TV key reached Eddie. If TV+ opens, try TV+ redirect.":lastIssue);
     };
     static boolean hidden(Context c,String id){
         return Shelf.canHide(id)&&Shortcut.local(c).getStringSet("hidden",Collections.emptySet()).contains(id);
@@ -128,7 +128,7 @@ public final class Center extends Tools {
     }
     private void accessibility(){
         new AlertDialog.Builder(this).setTitle("Use the remote shortcut across apps?")
-          .setMessage("Android can deliver key events to Eddie TV shortcut. It can also open Eddie on Home or TiviMate on Xiaomi TV+ window changes if you turn those options on. No screen retrieval or typing history. Turn the service off in Accessibility at any time.")
+          .setMessage("Android can deliver key events to Eddie TV shortcut. It can also open Eddie on Home or TiviMate on TV+ window changes if you turn those options on. No screen retrieval or typing history. Turn the service off in Accessibility at any time.")
           .setNegativeButton("Cancel",null)
           .setPositiveButton("Open settings",(d,w)->go(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))).show();
     }
@@ -143,10 +143,10 @@ public final class Center extends Tools {
             message("No TiviMate launcher is available.");return;
         }
         AlertDialog dialog=new AlertDialog.Builder(this)
-            .setTitle(home?"Route the Home button to Eddie TV?":"Redirect Xiaomi TV+ to TiviMate?")
+            .setTitle(home?"Route the Home button to Eddie TV?":"Redirect TV+ to TiviMate?")
             .setMessage(home?
              "Uses Accessibility for Home keys Android delivers. Applies to all remotes and can replace long-press Home. Does not change the default launcher or boot behavior. Turn off here to restore normal Home.":
-             "When Xiaomi TV+ opens from any source, Eddie can respond to its window changes and open TiviMate. You may see Xiaomi TV+ briefly. Leave it installed. Turn off here to use Xiaomi TV+ again.")
+             "When TV+ opens from any source, Eddie can respond to its window changes and open TiviMate. You may see TV+ briefly. Leave it installed. Turn off here to use TV+ again.")
             .setNegativeButton("Cancel",null).setPositiveButton("Turn on",(d,w)->{
                 prefs.edit().putBoolean(id,true).apply();Shortcut.updateFilter();draw();
             }).create();

@@ -17,7 +17,7 @@ boot, ready = pkg["esphome"]["on_boot"]
 assert boot["priority"] > 1000 and ready["priority"] < 0
 assert pkg["xiaomi_ble_wake"]["duration"] == "8s"
 assert pkg["xiaomi_ble_wake"]["connectable"] is False
-assert pkg["button"][0]["name"] == "Wake Xiaomi BLE"
+assert pkg["button"][0]["name"] == "Wake device 1"
 assert pkg["text"][0]["name"] == "Eddie wake target"
 assert pkg["text"][0]["optimistic"] is False
 script = next(s for s in pkg["script"] if s["id"] == "wake_once")
@@ -133,4 +133,92 @@ with tempfile.TemporaryDirectory() as folder:
     subprocess.run([exe], check=True)
 print(
     "PASS programmable wake, persistence, reassignment, HA acknowledgement and failure handling"
+)
+
+# Run the actual multi-slot lambdas using the same simulated radio.
+multi = yaml.safe_load((ROOT / "esphome/eddie-tv-wake-3.yaml").read_text())
+boot, ready = multi["esphome"]["on_boot"]
+assert [b["name"] for b in multi["button"]] == [f"Wake device {n}" for n in (1, 2, 3)]
+shared = (
+    fixture.split("Record nv")[0]
+    + r"""
+#include <algorithm>
+#include <cstring>
+#include <map>
+enum { ESP_RST_SW=3 };
+int reason=0, active_slot=0;
+bool busy=false,pending=false;
+int esp_reset_reason(){return reason;}
+std::array<std::string,3> pairs;
+template<class T> struct Pref {
+ uint32_t k;
+ inline static std::map<uint32_t,T> data;
+ bool load(T *p){if(!data.count(k))return false;*p=data[k];return true;}
+ bool save(T *p){data[k]=*p;return true;}
+};
+struct Store {
+ template<class T> Pref<T> make_preference(uint32_t k,bool){return {k};}
+ bool sync(){return true;}
+} storage, *global_preferences=&storage;
+struct Entity {std::string state;void publish_state(std::string x){state=x;}};
+Entity buffer[9], *eddie_status1=buffer,*eddie_status2=buffer+1,*eddie_status3=buffer+2,
+ *eddie_target1=buffer+3,*eddie_target2=buffer+4,*eddie_target3=buffer+5,
+ *eddie_last1=buffer+6,*eddie_last2=buffer+7,*eddie_last3=buffer+8;
+void press(int);
+struct Script {
+ int runs=0;
+ bool is_running(){return false;}
+ void execute(){runs++;}
+ void execute(int i){press(i);}
+} eddie_restart,wake_once;
+"""
+    + "struct Radio"
+    + fixture.split("struct Radio")[1].split("void load_nv")[0]
+    + r"""
+void load_nv(){@load@}
+void report(){@report@}
+void configure(int i,std::string x){@set@}
+void press(int i){@press@}
+void boot(int why=ESP_RST_SW){
+ reason=why;active_slot=0;pairs={};busy=pending=false;
+ eddie_ble=BLE{};load_nv();report();
+}
+int main(){
+ boot();press(2);assert(!eddie_ble.calls && !busy);
+ configure(0,"@value@");boot();assert(eddie_target1->state=="@ack@");
+ configure(1,"@other@");boot();assert(eddie_target2->state=="@ack2@");
+ configure(2,"10:00:00:00:00:13|C0:00:00:00:00:25");boot();
+ assert(active_slot==2 && !eddie_ble.calls);
+ press(0);assert(busy && !eddie_ble.calls);boot();
+ assert(active_slot==0 && eddie_ble.calls==1 && pairs[0]=="@value@");
+ boot();assert(!eddie_ble.calls);
+ press(1);boot(1);assert(!eddie_ble.calls && active_slot==1);
+ press(1);assert(eddie_ble.calls==1 && pairs[1]=="@other@");
+ press(2);boot();assert(eddie_ble.calls==1 && eddie_ble.tv==0x100000000013ULL);
+ boot();assert(!eddie_ble.calls);
+}
+"""
+)
+for name, code in {
+    "load": boot["then"][0]["lambda"],
+    "report": ready["then"][-1]["lambda"],
+    "set": multi["script"][0]["then"][0]["lambda"],
+    "press": multi["script"][-1]["then"][0]["lambda"],
+    "value": value,
+    "other": next_value,
+    "ack": ready_value(value),
+    "ack2": ready_value(next_value),
+}.items():
+    shared = shared.replace("@" + name + "@", code)
+with tempfile.TemporaryDirectory() as folder:
+    exe = str(Path(folder) / "shared_test")
+    subprocess.run(
+        [os.getenv("CXX", "c++"), "-std=c++17", "-x", "c++", "-", "-o", exe],
+        input=shared,
+        text=True,
+        check=True,
+    )
+    subprocess.run([exe], check=True)
+print(
+    "PASS shared ESP32 slots, acknowledgements, switching, no replay after restart or power loss"
 )

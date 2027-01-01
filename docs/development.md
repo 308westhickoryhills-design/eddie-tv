@@ -39,7 +39,7 @@ PATH="$PWD/.venvs/broker/bin:$PATH" bash android/tests/run.sh
 
 Increment the Android version code before distributing a newer APK. Keep the application ID, Home activity, shortcut service and original signing certificate stable. Update the display versions and the dashboard cache suffix with each coordinated release. Supply KEYSTORE as an absolute path and KSPASS through a local secret manager. Run `bash android/src/build.sh` and verify the signing certificate against [the original release](VERIFY.md). The APK is ignored by Git. Publish signed artifacts separately after review.
 
-On the actual Xiaomi verify Home after reboot, Back, TV to TiviMate, shortcut service connection, the Manage apps link test, dashboard input, and wake after extended standby. Keep the previous working files until those checks pass.
+On the actual device verify Home after reboot, Back, TV to TiviMate, shortcut service connection, the Manage apps link test, dashboard input, and wake after extended standby. Keep the previous working files until those checks pass.
 
 ## ESP32 wake tests
 

@@ -188,6 +188,8 @@ with sync_playwright() as lib:
     ev("hit('#restart');hit('#yes');hit('#yes')")
     ok("calls.length===1 && calls[0][0]==='eddie_tv' && calls[0][1]==='restart' && calls[0][2].confirm===true && calls[0][2].entity_id===roomId")
     ev("shell.remove()")
+    ev("calls=[];card.setConfig({...cfg,wake_button:undefined});remote('off');tap('#power');jump(14000)")
+    assert ev("calls")==[['remote','turn_on',{'entity_id':remote}]]
     assert not errors,errors
     print('Mock browser checks passed')
     br.close()

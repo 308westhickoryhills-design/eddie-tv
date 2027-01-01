@@ -91,7 +91,6 @@ async def main():
             assert [x["name"] for x in ui if x.get("required")] == [
                 "room",
                 "remote",
-                "wake_button",
                 "auto_launch",
             ]
             fields = {
@@ -162,7 +161,6 @@ async def main():
             other = dict(
                 room="Bedroom",
                 remote=entity("remote", "androidtv_remote", "bed", "off"),
-                wake_button=entity("button", "esphome", "bed_wake", "unknown"),
                 auto_launch=False,
                 native_adb=False,
             )
@@ -269,6 +267,27 @@ async def main():
                 device_id=device.id,
                 original_name="Eddie wake target",
             ).entity_id
+            for n in (2, 3):
+                btn = registry.async_get_or_create(
+                    "button",
+                    "esphome",
+                    f"wake{n}",
+                    device_id=device.id,
+                    original_name=f"Wake device {n}",
+                ).entity_id
+                assert discovery.target(h, btn) is None
+                slot = registry.async_get_or_create(
+                    "text",
+                    "esphome",
+                    f"target{n}",
+                    device_id=device.id,
+                    original_name=f"Eddie wake target {n}",
+                ).entity_id
+                assert discovery.target(h, btn) == slot
+                assert discovery.target(h, wake) == target
+            assert discovery.bluetooth(
+                "10:00:00:00:00:11\nBonded devices:\n C0:00:00:00:00:23 [ LE ] Chromecast Remote\n"
+            )[1] == ["C0:00:00:00:00:23"]
             h.states.async_set(target, "Unassigned")
             pair_service = discovery.SERVICE_TYPE_PAIRING
             connect_service = discovery.SERVICE_TYPE_TLS_CONNECT

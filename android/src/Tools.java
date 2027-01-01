@@ -54,7 +54,7 @@ public class Tools extends Activity {
         ScrollView frame=new ScrollView(this);frame.setBackgroundColor(BG);
         page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(40),dp(20),dp(40),dp(32));frame.addView(page);setContentView(frame);
-        text("EDDIE TV    /    XIAOMI                                          0.13.0",15,MINT);
+        text("EDDIE TV    /    ANDROID TV                                          0.14.0",15,MINT);
         text(this instanceof Center?"Home & remote":apps?"TV apps":"Device controls",27,LIGHT);
         first=null;
         if(!apps && !(this instanceof Center))
@@ -137,7 +137,7 @@ public class Tools extends Activity {
         broker=text("",16,MUTED);
         route=text("",15,MINT);
         handler.removeCallbacks(update);update.run();
-        text(owner&&active?"Restart uses Android Device Owner.":"Reboot uses MQTT and the Media Room automation. Test the link first.",15,MUTED);
+        text(owner&&active?"Restart uses Android Device Owner.":"Reboot uses MQTT and Home Assistant. Test the link first.",15,MUTED);
         LinearLayout r=row();
         first=button("TV apps",v->go(new Intent(this,Tools.class).putExtra("apps",true)));
         add(r,first,55);
@@ -146,10 +146,10 @@ public class Tools extends Activity {
         r=row();
         add(r,button("Android settings",v->go(new Intent(Settings.ACTION_SETTINGS))),52);
         add(r,button("Manage apps",v->go(new Intent(this,Manager.class))),52);
-        Button restart=button("Reboot Xiaomi",v->{
+        Button restart=button("Reboot device",v->{
             if(!owner&& !Agent.connected()){message("MQTT offline · check MQTT setup");return;}
             AlertDialog dialog=new AlertDialog.Builder(this)
-              .setTitle("Restart this Xiaomi?")
+              .setTitle("Restart this device?")
               .setMessage((owner&&active?"Android":"Home Assistant via MQTT and ADB")+" will restart the box. Playback will stop. Stay on this page until the request reaches ADB.")
               .setNegativeButton("Cancel",null)
               .setPositiveButton("Restart",(d,w)->{

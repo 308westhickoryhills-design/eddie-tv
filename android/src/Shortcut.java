@@ -138,7 +138,7 @@ public final class Shortcut extends AccessibilityService {
         if(event.getEventType()!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||
            !KeyRoute.TV_PLUS.contentEquals(String.valueOf(event.getPackageName()))||
            !enabled(this,PLUS)||!usable())return;
-        cancelStartup("Skipped · Xiaomi TV+ opened");
+        cancelStartup("Skipped · TV+ opened");
         if(route.redirect(true, String.valueOf(event.getPackageName()), SystemClock.elapsedRealtime())){
             report=open(this)?"TV+ seen · TiviMate requested":"TV+ seen · TiviMate unavailable";
         }

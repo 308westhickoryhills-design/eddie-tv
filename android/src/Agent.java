@@ -62,6 +62,7 @@ public class Agent extends Service {
                         public void status(String s){if(revision==rev)state=s;}
                         public JSONObject sample()throws Exception{return snapshot();}
                     });
+                next.manufacturer=android.os.Build.MANUFACTURER; next.model=android.os.Build.MODEL;
                 active=next;
                 if(revision==rev)next.run();
             }catch(Exception e){if(rev==revision)state="Check stored credentials • "+e.getClass().getSimpleName();}

@@ -1,4 +1,4 @@
-"""Room connections and local Xiaomi pairing."""
+"""Room connections and local Android TV pairing."""
 
 try:
     import probatio as vol
@@ -25,7 +25,7 @@ FIELDS = {
     "volume_entity": ("media_player", []),
     "wake_script": ("script", []),
 }
-REQUIRED = ("remote", "wake_button")
+REQUIRED = ("remote",)
 
 
 def source(hass, entity_id):
@@ -48,7 +48,7 @@ def valid(hass, key, entity_id):
 def schema(hass, initial, values):
     fields = {}
     if initial:
-        fields[vol.Required("room", default=values.get("room", "Media Room"))] = str
+        fields[vol.Required("room", default=values.get("room", ""))] = str
     for key, (domain, providers) in FIELDS.items():
         filters = [{"domain": domain, "integration": p} for p in providers]
         sel = selector.EntitySelector({"filter": filters or [{"domain": domain}]})
@@ -83,7 +83,13 @@ def errors_for(hass, values, current=None):
             and values["room"].strip().casefold() == item.title.casefold()
         ):
             errors["room"] = "duplicate"
-        for key in (*REQUIRED, "adb_entity", "mqtt_uptime", "wake_script"):
+        for key in (
+            *REQUIRED,
+            "wake_button",
+            "adb_entity",
+            "mqtt_uptime",
+            "wake_script",
+        ):
             if values.get(key) and item.options.get(key) == values[key]:
                 errors[key] = "duplicate"
     return errors
@@ -111,7 +117,9 @@ class Setup:
         if not self.pending.get("native_adb"):
             return self.finish()
         self.pending.pop("adb_entity", None)
-        self.target_id = discovery.target(self.hass, self.pending["wake_button"])
+        self.target_id = discovery.target(
+            self.hass, self.pending.get("wake_button", "")
+        )
         if self.existing:
             self.path = keyfile(self.hass, self.existing)
         else:
@@ -157,7 +165,9 @@ class Setup:
         except Exception as error:  # noqa: BLE001
             _LOGGER.debug("Discovery failed (%s)", type(error).__name__)
             self.found = {}
-        self.target_id = discovery.target(self.hass, self.pending["wake_button"])
+        self.target_id = discovery.target(
+            self.hass, self.pending.get("wake_button", "")
+        )
         self.saved_host = (
             self.existing.options.get("adb_host")
             if self.existing and self.existing.options.get("native_adb")
@@ -185,12 +195,12 @@ class Setup:
                 {
                     vol.Required("box"): vol.In(choices),
                     vol.Required(
-                        "configure_wake", default=bool(self.target_id)
+                        "configure_wake", default=False
                     ): selector.BooleanSelector(),
                 }
             ),
             description_placeholders={
-                "button": self.pending["wake_button"],
+                "button": self.pending.get("wake_button") or "None",
                 "status": self.target_id or "No programmable target found",
             },
         )
@@ -289,11 +299,11 @@ class Setup:
         note = "Keep current ESP32 settings"
         if self.bt:
             tv, remotes = self.bt
-            note = f"Box ending in {tv[-5:]} → {self.pending['wake_button']}. The ESP32 restarts when its assignment changes."
+            note = f"Experimental BLE wake. Device ending in {tv[-5:]} → {self.pending['wake_button']}. The ESP32 restarts when its assignment changes."
             if len(remotes) > 1:
                 fields[vol.Required("remote")] = vol.In(
                     {
-                        str(i): f"Xiaomi remote {i + 1} · {r[-8:]}"
+                        str(i): f"Bluetooth remote {i + 1} · {r[-8:]}"
                         for i, r in enumerate(remotes)
                     }
                 )
@@ -310,7 +320,7 @@ class Setup:
                 try:
                     ok = await discovery.assign(
                         self.hass,
-                        self.pending["wake_button"],
+                        self.pending.get("wake_button", ""),
                         self.target_id,
                         tv,
                         remotes[int(user_input.get("remote", "0"))],
@@ -338,7 +348,10 @@ class Setup:
             step_id="confirm",
             data_schema=vol.Schema(fields),
             errors=errors,
-            description_placeholders={"host": self.host, "target": note},
+            description_placeholders={
+                "host": self.host,
+                "target": f"{self.ready.get('product', ['Android TV'])[0]} · {note}",
+            },
         )
 
 
