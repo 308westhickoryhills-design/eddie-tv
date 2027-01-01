@@ -22,7 +22,7 @@ public class Main extends Activity {
   super.onCreate(b);
   LinearLayout v=new LinearLayout(this);v.setOrientation(1);v.setBackgroundColor(0xff101c28);
   int pad=(int)(24*getResources().getDisplayMetrics().density);v.setPadding(pad*2,pad,pad*2,pad);
-  label("EDDIE TV    /    ANDROID TV     •     0.14.0",21,0xff7bedd2,v);
+  label("EDDIE TV    /    ANDROID TV     •     0.15.0",21,0xff7bedd2,v);
   agentState=label("",15,0xffa8cafe,v);
   status=label("Reading this device…",15,0xffffcd82,v);
   LinearLayout buttons=new LinearLayout(this);v.addView(buttons);
@@ -63,7 +63,7 @@ public class Main extends Activity {
     full|=mode.getPhysicalWidth()==1920 && mode.getPhysicalHeight()==1080;
     uhd|=mode.getPhysicalWidth()==3840 && mode.getPhysicalHeight()==2160;
    }
-   j.put("agent_version","0.14.0").put("supported_modes",new JSONArray(modes));
+   j.put("agent_version","0.15.0").put("supported_modes",new JSONArray(modes));
    j.put("lists_1080",full).put("lists_2160",uhd);
    try(MediaDrm drm=new MediaDrm(UUID.fromString("edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"))){
     try{j.put("widevine",drm.getPropertyString("securityLevel"));}catch(RuntimeException ex){j.put("widevine","Unavailable");}

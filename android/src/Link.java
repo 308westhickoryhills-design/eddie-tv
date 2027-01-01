@@ -45,7 +45,7 @@ final class Link implements Runnable {
     }
     void announce(MqttClient c)throws Exception{
         JSONObject device=new JSONObject().put("identifiers",new JSONArray().put("eddie_"+id))
-         .put("name","Eddie TV "+id.substring(Math.max(0,id.length()-6))).put("manufacturer",manufacturer).put("model",model).put("sw_version","0.14.0");
+         .put("name","Eddie TV "+id.substring(Math.max(0,id.length()-6))).put("manufacturer",manufacturer).put("model",model).put("sw_version","0.15.0");
         String[][] entities={
           {"wireless","Wireless debugging",""},{"drop","Last MQTT error",""},{"agent","Agent version",""},{"launcher","Default launcher",""},{"shortcuts","Remote shortcuts",""},{"session","MQTT session","s"},{"reconnects","MQTT reconnects",""},
           {"pressure","Memory status",""},{"reboot","Reboot access",""},
@@ -105,7 +105,7 @@ final class Link implements Runnable {
                         boolean announceNow=discover;discover=false;refresh=false;
                         if(announceNow)announce(c);
                         JSONObject state=host.sample();
-                        state.put("drop",lastDrop).put("agent","0.14.0").put("session",(System.nanoTime()-connectedAt)/1000000000L).put("reconnects",reconnects);
+                        state.put("drop",lastDrop).put("agent","0.15.0").put("session",(System.nanoTime()-connectedAt)/1000000000L).put("reconnects",reconnects);
                         Object inventory=state.remove("inventory");
                         send(c,root+"availability","online",true);
                         send(c,root+"state",state.toString(),false);

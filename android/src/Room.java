@@ -43,33 +43,44 @@ public class Room extends Activity {
         ResolveInfo info=apps.get(pkg);
         return info==null?"Add app":info.loadLabel(getPackageManager()).toString();
     }
-    void style(View tile,TextView title,boolean focused){
-        GradientDrawable box=new GradientDrawable();box.setCornerRadius(px(16));
-        box.setColor(focused?AQUA:0xff182b3b);
-        box.setStroke(px(2),focused?WHITE:0xff263c4d);
-        tile.setBackground(box);title.setTextColor(focused?NIGHT:WHITE);
-        tile.animate().scaleX(focused?1.035f:1f).scaleY(focused?1.035f:1f).setDuration(105).start();
+    void style(View tile,ImageView icon,TextView title,boolean focused){
+        GradientDrawable ring=new GradientDrawable();
+        ring.setCornerRadius(px(16));
+        ring.setColor(Color.TRANSPARENT);
+        if(focused)ring.setStroke(px(5),AQUA);
+        icon.setBackground(ring);
+        int inset=px(8);
+        icon.setPadding(inset,inset,inset,inset);
+        title.setTextColor(focused?AQUA:WHITE);
+        title.setShadowLayer(px(4),0,px(2),Color.BLACK);
+        tile.animate().scaleX(focused?1.04f:1f).scaleY(focused?1.04f:1f).setDuration(105).start();
     }
     View makeItem(String name,String pkg,boolean favorite,View.OnClickListener click){
         LinearLayout item=new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
+        item.setClipChildren(false);
         item.setGravity(Gravity.CENTER);item.setFocusable(true);item.setClickable(true);
         item.setContentDescription(name);item.setId(View.generateViewId());item.setOnClickListener(click);
-        TextView title=caption(name,favorite?21:19,WHITE,true);
+        TextView title=caption(name,favorite?27:25,WHITE,true);
         title.setGravity(Gravity.CENTER);
-        {
-            ImageView icon=new ImageView(this);
-            try{
-                if(!pkg.isEmpty())icon.setImageDrawable(apps.get(pkg).loadIcon(getPackageManager()));
-                else icon.setImageResource(android.R.drawable.ic_input_add);
-            }catch(RuntimeException ignored){}
-            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            item.addView(icon,px(favorite?80:63),px(favorite?76:60));
+        ImageView icon=new ImageView(this);
+        ResolveInfo info=apps.get(pkg);
+        Drawable art=null;
+        if(info!=null){
+            PackageManager pm=getPackageManager();
+            try{art=info.activityInfo.loadBanner(pm);}catch(RuntimeException ignored){}
+            if(art==null)try{art=info.loadIcon(pm);}catch(RuntimeException ignored){}
         }
-        item.addView(title,px(194),px(41));
-        style(item,title,false);
+        if(art==null)icon.setImageResource(android.R.drawable.ic_input_add);
+        else icon.setImageDrawable(art);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        boolean wide=art!=null&&art.getIntrinsicWidth()>art.getIntrinsicHeight();
+        int size=favorite?156:148;
+        item.addView(icon,px(wide?212:size),px(wide?126:size));
+        item.addView(title,px(212),px(40));
+        style(item,icon,title,false);
         item.setOnFocusChangeListener((v,focused)->{
-            style(v,title,focused);
+            style(v,icon,title,focused);
             if(focused){
                 if(v.getTag() instanceof Integer)cursor=(Integer)v.getTag();
                 if(cursor<5&&controlsButton!=null)controlsButton.setNextFocusDownId(v.getId());
@@ -101,7 +112,7 @@ public class Room extends Activity {
             catch(RuntimeException ex){Toast.makeText(this,"App info unavailable",Toast.LENGTH_SHORT).show();}
             return true;
         });
-        place(item,70+i%5*232,favorite?261:474+(i/5-1)*144,212,favorite?144:126);
+        place(item,70+i%5*232,favorite?248:490+(i/5-1)*208,212,favorite?196:188);
         buttons[i]=item;
     }
     private View cog(){
@@ -284,7 +295,7 @@ public class Room extends Activity {
         content=new FrameLayout(this);
         List<String> other=shelf.rest(apps.keySet());
         int rows=(other.size()+4)/5;
-        scroll.addView(content,new ScrollView.LayoutParams(-1,px(Math.max(720,474+144*rows+34))));
+        scroll.addView(content,new ScrollView.LayoutParams(-1,px(Math.max(720,490+208*rows+28))));
         place(new Lake(this),0,0,1280,720);
         TextView logo=caption("EDDIE TV",20,AQUA,true);logo.setLetterSpacing(.18f);place(logo,70,30,230,35);
         TextClock clock=new TextClock(this);clock.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
@@ -293,8 +304,8 @@ public class Room extends Activity {
         place(caption("Eddie TV",56,WHITE,true),68,78,640,82);
         controlsButton=cog();place(controlsButton,1149,27,60,60);
         TextView section=caption("FAVORITES",17,AQUA,true);section.setLetterSpacing(.13f);place(section,72,211,300,37);
-        TextView all=caption("ALL APPS",17,AQUA,true);all.setLetterSpacing(.13f);place(all,72,426,300,36);
-        if(other.isEmpty())place(caption("All visible apps are in Favorites.",20,GRAY,false),72,474,850,42);
+        TextView all=caption("ALL APPS",17,AQUA,true);all.setLetterSpacing(.13f);place(all,72,450,300,36);
+        if(other.isEmpty())place(caption("All visible apps are in Favorites.",20,GRAY,false),72,490,850,42);
         buttons=new View[5+other.size()];
         for(int i=0;i<buttons.length;i++)addTile(i,i<5?shelf.slots[i]:other.get(i-5));
         directions();

@@ -46,7 +46,7 @@ def update_tests():
             patch.object(Path, "read_bytes", return_value=b"fixture"),
         ):
             try:
-                assert "0.14.0" in link.install_agent(client, time.monotonic() + 60)
+                assert "0.15.0" in link.install_agent(client, time.monotonic() + 60)
                 assert mode in ("new", "old", "same")
             except link.Refused:
                 assert mode in ("unknown", "corrupt", "wrong_user", "timeout")

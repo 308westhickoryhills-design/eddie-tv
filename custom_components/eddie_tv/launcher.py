@@ -145,19 +145,20 @@ def change(client, mode, expires, path, record):
             or link.run(client, "settings get global device_provisioned") != "1"
         ):
             return "Finish Android setup before switching Home."
-        if link.run(client, link.APK_DIGEST).split()[:1] != [link.AGENT_DIGEST]:
-            return "Install the verified Eddie TV Agent 0.14.0 before changing Home."
+        digest = link.run(client, link.APK_DIGEST).split()
+        if not digest or link.APK_VERSIONS.get(digest[0]) not in ("0.14.0", "0.15.0"):
+            return "Install the verified Eddie TV Agent 0.15.0 before changing Home."
         recovery = FALLBACK in choices
         if mode == "preview":
             if not launch(client, True):
                 return "Eddie preview failed. No launcher settings changed."
-            record["home_preview"] = [time.time(), recovery, link.AGENT_DIGEST]
+            record["home_preview"] = [time.time(), recovery, digest[0]]
             link.store(path, record)
             return "Preview opened. Check Eddie on the TV before choosing Use Eddie within 5 minutes."
         preview = record.pop("home_preview", [])
         if (
             not preview
-            or preview[1:] != [recovery, link.AGENT_DIGEST]
+            or preview[1:] != [recovery, digest[0]]
             or not 0 <= time.time() - preview[0] <= 300
         ):
             return "Run Preview Eddie again. No launcher settings changed."

@@ -1,3 +1,11 @@
+# Verification · Eddie TV 0.15.0
+
+Version code 17. APK SHA-256
+
+    fb66d0988ca913e48e08e636c7dc5ad0968e996d1aaa251c3a87a594ad3ee859
+
+Verified v3 signing certificate and ZIP contents. TV layout needs a physical check.
+
 # Verification · Eddie TV 0.14.0
 
 Version code 16. APK SHA-256

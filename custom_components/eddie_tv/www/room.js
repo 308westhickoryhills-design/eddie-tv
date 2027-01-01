@@ -1,4 +1,4 @@
-// Eddie TV • Home Assistant card 0.14.5 • MIT
+// Eddie TV • Home Assistant card 0.15.0 • MIT
 // Direct control shares the paired room with the Agent.
 (() => {
 'use strict';
@@ -142,7 +142,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
 <div class="row" id="media"></div><div class="row" id="volume"></div>
 <form><input aria-label="Text for TV" placeholder="Type in a TV search field" autocomplete="off"><button id="send" type="submit">Send</button></form>
 <div id="apps"></div>
-<details><summary>Connection &amp; diagnostics <small>v0.14.5</small></summary>
+<details><summary>Connection &amp; diagnostics <small>v0.15.0</small></summary>
 <div id="journal"></div><dl></dl>
 <section id="shortcutPanel" hidden>
 <strong>TV shortcut access</strong>
@@ -201,7 +201,7 @@ class EddieRemote extends HTMLElement {
   this.$('#tools').append(this.make('Refresh MQTT','',()=>this.press(this.mqttRefresh),'refresh'),
     this.make('ADB check','',()=>this.diagnostics(),'check'),
     this.make('Reboot device','',()=>this.confirm(true),'restart'));
-  if(cfg.adb_provider==='eddie_tv')this.$('#tools').append(this.make('Install Agent 0.14.0','',()=>this.installAgent(),'agent'));
+  if(cfg.adb_provider==='eddie_tv')this.$('#tools').append(this.make('Install Agent 0.15.0','',()=>this.installAgent(),'agent'));
   for(const mode of ['Inspect','Preview','Apply','Restore'])this.$('#home'+mode).onclick=()=>this.launcher(mode.toLowerCase());
   this.$('#inspectAccess').onclick=()=>this.shortcutAccess('inspect');
   this.$('#remember').onclick=()=>this.shortcutAccess('remember');
@@ -418,7 +418,7 @@ class EddieRemote extends HTMLElement {
   finally{this.accessBusy=false;this.update()}
  }
  async installAgent(){
-  if(this.installing||!this.on||!this.h.user?.is_admin||!window.confirm('Install the signed Eddie TV Agent 0.14.0 in '+this.c.name+'? The launcher may restart.'))return;
+  if(this.installing||!this.on||!this.h.user?.is_admin||!window.confirm('Install the signed Eddie TV Agent 0.15.0 in '+this.c.name+'? The launcher may restart.'))return;
   const box=this.$('#result');this.installing=true;box.hidden=false;box.textContent='Transferring and checking Agent…';
   try{
    const r=await this.h.callWS({type:'call_service',domain:'eddie_tv',service:'install_agent',service_data:{entity_id:this.c.room_sensor,confirm:true},return_response:true});
@@ -521,15 +521,15 @@ class EddieRemote extends HTMLElement {
     const enabled=d.shortcut_updates===true;
     const active=this.on&&d.status==='online';
     const busy=!!(this.phase||this.accessBusy||this.installing||this.checking);
-    const description=d.shortcut_updates===undefined?'Update the Eddie TV integration to 0.14.0 and restart Home Assistant.':
+    const description=d.shortcut_updates===undefined?'Update the Eddie TV integration to 0.15.0 and restart Home Assistant.':
      (enabled?'Remembered for verified Eddie updates. On the TV, enable Restore after updates.':'Allow once here, then turn on Eddie TV shortcut in Accessibility and Restore after updates in Home & remote.');
     const label=this.$('#approvalState');
     const hint=description+(active?'':' Wake the TV and check ADB.');
     if(label.textContent!==hint)label.textContent=hint;
     const version=states[map['Agent version']]?.state;
     const agentHint=this.$('#homeAgent');
-    const message=version==='0.14.0'?'Agent 0.14.0 reported. Preview verifies the installed APK.':
-      (version==='0.13.0'?'Agent 0.13.0 detected. ':'')+'Preview and Use Eddie require Agent 0.14.0. Place Eddie-TV-0.14.0.apk in /config/ and select Install Agent 0.14.0 below if needed.';
+    const message=['0.14.0','0.15.0'].includes(version)?'Agent '+version+' reported. Preview verifies the installed APK.':
+      (version==='0.13.0'?'Agent 0.13.0 detected. ':'')+'Preview and Use Eddie require Agent 0.14.0 or 0.15.0. Place Eddie-TV-0.15.0.apk in /config/ and select Install Agent 0.15.0 below if needed.';
     if(agentHint.textContent!==message)agentHint.textContent=message;
     for(const key of ['Inspect','Preview','Apply','Restore'])this.$('#home'+key).disabled=busy||(['Preview','Apply'].includes(key)&&!this.on);
     this.$('#inspectAccess').disabled=busy||!active;
@@ -539,7 +539,7 @@ class EddieRemote extends HTMLElement {
    }
    const install=this.$('#agent');
    if(install){
-    install.hidden=!this.h.user?.is_admin||states[map['Agent version']]?.state==='0.14.0';
+    install.hidden=!this.h.user?.is_admin||states[map['Agent version']]?.state==='0.15.0';
     install.disabled=!!this.phase||!this.on||this.installing||d.status!=='online';
    }
    const health=states[this.c.room_sensor]?.attributes?.health;

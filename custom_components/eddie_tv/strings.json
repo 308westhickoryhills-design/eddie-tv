@@ -201,7 +201,7 @@
     },
     "install_agent": {
       "name": "Install or update Android Agent",
-      "description": "Install the verified signed Eddie TV Agent 0.14.0 on the awake device. The launcher may restart.",
+      "description": "Install the verified signed Eddie TV Agent 0.15.0 on the awake device. The launcher may restart.",
       "fields": {
         "entity_id": {
           "name": "Room connection"

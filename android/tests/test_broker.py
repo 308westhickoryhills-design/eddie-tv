@@ -33,9 +33,9 @@ async def run():
         assert len(configs())==17 and (base+'availability','online') in events
         assert len({o['unique_id'] for o in configs().values()})==17
         state=json.loads(next(v for k,v in events if k==base+'state'))
-        assert state['agent']=='0.14.0' and state['drop']=='None' and state['reconnects']==0 and state['session']>=0 and state['reboot']=='Locked'
+        assert state['agent']=='0.15.0' and state['drop']=='None' and state['reconnects']==0 and state['session']>=0 and state['reboot']=='Locked'
         assert [x['payload_press'] for x in configs().values() if 'command_topic' in x]==['REFRESH']
-        assert all(x['device']['sw_version']=='0.14.0' for x in configs().values())
+        assert all(x['device']['sw_version']=='0.15.0' for x in configs().values())
         assert state["launcher"]=="Eddie TV" and state["shortcuts"]=="Connected"
         assert {"Default launcher","Remote shortcuts"}<={v["name"] for v in configs().values()}
         assert state['ram']==605 and 'inventory' not in state

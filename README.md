@@ -1,5 +1,7 @@
 # Eddie TV
 
+**0.15.0** enlarges launcher artwork and labels in Favorites and All Apps. Update Home Assistant first, restart, then place the signed Eddie-TV-0.15.0.apk in /config/ and choose Install Agent on each room card.
+
 **Home Assistant 0.14.5** chooses wake by Android TV Remote state. When off, the power button sends one network wake even with a Bluetooth button assigned. When unavailable, it uses the assigned ESP32 button or an explicit wake script. Unknown or missing remote states wait for a valid reading. A slow network request never triggers Bluetooth. No firmware changes required.
 
 **Home Assistant 0.14.4** checks Home resolution and both Google package states separately. During a switch it waits for Android to settle and asks the signed Agent to verify focus and layout. Rollback messages now identify the failed check.
